@@ -4,6 +4,7 @@ import { openExtern } from '../core/extern-openen.js';
 import { destTopOffsetPt, isSafeLinkUrl, parseDestinationArray } from './link-destination.js';
 import i18next from '../i18n/config.js';
 import { viewportRectangle } from './pdfjs-record.js';
+import { markeerLinkDoel, wisLinkDoelMarkering } from './link-doelmarkering.js';
 
 /**
  * Link Layer Management Module
@@ -194,12 +195,12 @@ function createLinkElement(ann, viewport, pageNum) {
     linkEl.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      await handleInternalLink(ann.dest);
+      await handleInternalLink(ann.dest, { page: pageNum, rect: ann.rect });
     });
     return linkEl;
   }
   if (ann.action) {
-    return setupActionLink(linkEl, ann.action, pageNum) ? linkEl : null;
+    return setupActionLink(linkEl, ann.action, pageNum, ann.rect) ? linkEl : null;
   }
   // Unknown link type, make it non-interactive
   return null;
@@ -246,7 +247,7 @@ function openExternalLink(url) {
  * Handles internal PDF link navigation
  * @param {string|Array} dest - Destination (named or explicit)
  */
-export async function handleInternalLink(dest) {
+export async function handleInternalLink(dest, bron = null) {
   const doc = getActiveDocument();
   if (!doc?.pdfDoc) return;
 
@@ -294,6 +295,17 @@ export async function handleInternalLink(dest) {
     const ownScroll = topOffsetPt !== null && topOffsetPt !== undefined;
     await goToPage(targetPage, { skipScroll: ownScroll });
     if (ownScroll) scrollToDestination(targetPage, topOffsetPt);
+    // Mark where it landed (link-doelmarkering.js) until the next click.
+    if (bron) {
+      markeerLinkDoel(doc, bron, targetPage, destInfo, {
+        tekstlaag: (n) => (doc.viewMode === 'continuous' || doc.facingSpread
+          ? document.querySelector(`.page-wrapper[data-page="${n}"] .textLayer`)
+          : (doc.currentPage === n ? document.querySelector('#canvas-container .textLayer') : null)),
+        geldig: () => getActiveDocument() === doc,
+      }).catch((e) => console.warn('[link-layer] bestemming niet gemarkeerd:', e));
+    } else {
+      wisLinkDoelMarkering();
+    }
   } catch (e) {
     console.warn('Failed to navigate to internal link:', e);
   }
@@ -344,7 +356,7 @@ function scrollToDestination(pageNum, topOffsetPt) {
  * @param {number} pageNum - Paginanummer waarop de link staat
  * @returns {boolean} of de link bruikbaar is
  */
-function setupActionLink(linkEl, action, pageNum) {
+function setupActionLink(linkEl, action, pageNum, rect = null) {
   if (!action) return false;
 
   // PDF.js levert benoemde acties (/S /Named) als kale string.
@@ -362,7 +374,7 @@ function setupActionLink(linkEl, action, pageNum) {
       linkEl.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        await handleInternalLink(action.dest);
+        await handleInternalLink(action.dest, rect ? { page: pageNum, rect } : null);
       });
       return true;
 
