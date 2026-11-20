@@ -4,7 +4,7 @@ import { openExtern } from '../core/extern-openen.js';
 import { destTopOffsetPt, isSafeLinkUrl, parseDestinationArray } from './link-destination.js';
 import i18next from '../i18n/config.js';
 import { viewportRectangle } from './pdfjs-record.js';
-import { markeerLinkDoel, wisLinkDoelMarkering } from './link-doelmarkering.js';
+import { kiesLinkDoel, markeerOpPagina, wisLinkDoelMarkering } from './link-doelmarkering.js';
 
 /**
  * Link Layer Management Module
@@ -195,7 +195,7 @@ function createLinkElement(ann, viewport, pageNum) {
     linkEl.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      await handleInternalLink(ann.dest, { page: pageNum, rect: ann.rect });
+      await handleInternalLink(ann.dest, { page: pageNum, rect: ann.rect, x: e.clientX, y: e.clientY });
     });
     return linkEl;
   }
@@ -258,7 +258,7 @@ export async function handleInternalLink(dest, bron = null) {
       explicit = await doc.pdfDoc.getDestination(dest);
     }
 
-    const destInfo = parseDestinationArray(explicit);
+    let destInfo = parseDestinationArray(explicit);
     if (!destInfo) return;
 
     const ref = destInfo.pageRef;
@@ -271,7 +271,22 @@ export async function handleInternalLink(dest, bron = null) {
     if (pageIndex === undefined || pageIndex === null || !Number.isFinite(pageIndex)) return;
 
     // PDF.js uses 0-based index, our app uses 1-based page numbers
-    const targetPage = pageIndex + 1;
+    let targetPage = pageIndex + 1;
+
+    // Where the clicked mark is found (link-doelmarkering.js): the link's own
+    // page, or another page picked from a list at the pointer; null: cancelled.
+    let keuze;
+    if (bron) {
+      try { keuze = await kiesLinkDoel(doc, bron, targetPage); } catch (e) { console.warn('[link-layer] bestemming niet gezocht:', e); }
+      if (keuze === null || getActiveDocument() !== doc) return;
+      if (keuze && keuze.page !== targetPage) {
+        const v = keuze.view, b = keuze.vakken[0];
+        targetPage = keuze.page;
+        destInfo = { ...destInfo, type: 'XYZ', left: v[0] + Math.max(0, b.x - 6 * b.h), top: v[3] - Math.max(0, b.y - 6 * b.h), zoom: null };
+      }
+    } else {
+      wisLinkDoelMarkering();
+    }
 
     // Verticale positie binnen de doelpagina bepalen VOOR de navigatie, zodat
     // we na de render meteen kunnen scrollen.
@@ -296,15 +311,13 @@ export async function handleInternalLink(dest, bron = null) {
     await goToPage(targetPage, { skipScroll: ownScroll });
     if (ownScroll) scrollToDestination(targetPage, topOffsetPt);
     // Mark where it landed (link-doelmarkering.js) until the next click.
-    if (bron) {
-      markeerLinkDoel(doc, bron, targetPage, destInfo, {
+    if (keuze) {
+      markeerOpPagina(targetPage, keuze.vakken, keuze.view, {
         tekstlaag: (n) => (doc.viewMode === 'continuous' || doc.facingSpread
           ? document.querySelector(`.page-wrapper[data-page="${n}"] .textLayer`)
           : (doc.currentPage === n ? document.querySelector('#canvas-container .textLayer') : null)),
         geldig: () => getActiveDocument() === doc,
       }).catch((e) => console.warn('[link-layer] bestemming niet gemarkeerd:', e));
-    } else {
-      wisLinkDoelMarkering();
     }
   } catch (e) {
     console.warn('Failed to navigate to internal link:', e);
@@ -374,7 +387,7 @@ function setupActionLink(linkEl, action, pageNum, rect = null) {
       linkEl.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        await handleInternalLink(action.dest, rect ? { page: pageNum, rect } : null);
+        await handleInternalLink(action.dest, rect ? { page: pageNum, rect, x: e.clientX, y: e.clientY } : null);
       });
       return true;
 
