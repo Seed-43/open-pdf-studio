@@ -19,6 +19,7 @@ import {
   thumbnailSelectedPages, selectThumbnailPage,
 } from '../../bridge.js';
 import { renderBreedteVoorLijst, halveerStappen, MIN_RENDER } from './miniatuur-maat.js';
+import { gekozenKolommen, bijKolomWijziging } from './miniatuur-kolommen.js';
 import { scrollGedrag } from '../../core/vloeiend-scrollen.js';
 
 // Renderbreedte van nieuwe miniaturen in apparaatpixels (#579): de getoonde
@@ -139,6 +140,8 @@ function volgLijstBreedte(tc) {
   waargenomenLijst = tc;
   if (!vensterLuistert && typeof window !== 'undefined') {
     window.addEventListener('resize', planBreedteCheck);
+    // Minder kolommen gekozen: grotere miniaturen, dus scherper renderen.
+    bijKolomWijziging(planBreedteCheck);
     vensterLuistert = true;
   }
   planBreedteCheck();
@@ -159,7 +162,7 @@ function werkDoelBreedteBij() {
   if (!tc || !tc.clientWidth) return; // verborgen paneel of tabblad: niets te meten
   const cs = getComputedStyle(tc);
   const binnen = tc.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-  const nieuw = renderBreedteVoorLijst(binnen, window.devicePixelRatio || 1);
+  const nieuw = renderBreedteVoorLijst(binnen, window.devicePixelRatio || 1, gekozenKolommen());
   if (nieuw === doelPx) return;
   const groter = nieuw > doelPx;
   doelPx = nieuw;

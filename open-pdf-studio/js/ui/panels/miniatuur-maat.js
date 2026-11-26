@@ -12,9 +12,11 @@ export const MAX_RENDER = 600;     // bovengrens: geheugen bij honderden bladen
 const STAP = 80;                   // renderbreedte in stappen: niet bij elke pixel opnieuw
 
 // Breedte van één kolom bij `beschikbaar` px binnenruimte van de lijst.
-export function kolomBreedte(beschikbaar, min = MIN_KOLOM, gap = KOLOM_GAP) {
+// `kolommen`: het getoonde aantal (de schuif); leeg = zoveel als er passen.
+export function kolomBreedte(beschikbaar, min = MIN_KOLOM, gap = KOLOM_GAP, kolommen = 0) {
   if (!(beschikbaar > 0)) return 0;
-  const n = aantalKolommen(beschikbaar, min, gap);
+  const max = aantalKolommen(beschikbaar, min, gap);
+  const n = kolommen > 0 ? Math.min(kolommen, max) : max;
   return (beschikbaar - gap * (n - 1)) / n;
 }
 
@@ -34,8 +36,8 @@ export function renderBreedte(beeldCss, dpr = 1) {
 }
 
 // Renderbreedte direct uit de binnenbreedte van de miniaturenlijst.
-export function renderBreedteVoorLijst(beschikbaar, dpr = 1) {
-  return renderBreedte(kolomBreedte(beschikbaar) - ITEM_RAND, dpr);
+export function renderBreedteVoorLijst(beschikbaar, dpr = 1, kolommen = 0) {
+  return renderBreedte(kolomBreedte(beschikbaar, MIN_KOLOM, KOLOM_GAP, kolommen) - ITEM_RAND, dpr);
 }
 
 // Tussenmaten om een grote bitmap in halveringsstappen naar (w, h) te

@@ -1,4 +1,4 @@
-import { For, onMount, onCleanup, createSignal, createEffect, on } from 'solid-js';
+import { For, Show, onMount, onCleanup, createSignal, createEffect, on } from 'solid-js';
 import {
   pageCount, selectAllPages, clearPageSelection, getSelectedPagesArray, formatPageRangeString, setContainerRef,
   setDraggedPage, setDropTarget, activePage,
@@ -16,9 +16,24 @@ import { paginaToetsVoorInvoer } from '../../../../pdf/pagina-sneltoets.js';
 import { isPdfAReadOnly } from '../../../../pdf/loader.js';
 import { sneltoetsActief } from '../../../../core/keybindings/app-shortcuts.js';
 import { showMessage } from '../../../stores/dialogStore.js';
+import { gekozenKolommen, zetGekozenKolommen, getoondeKolommen } from '../../../../ui/panels/miniatuur-kolommen.js';
+import { aantalKolommen } from '../../../../ui/panels/miniatuur-maat.js';
 
 export default function ThumbnailsPanel() {
   const { t } = useTranslation('properties');
+
+  // Kolommen (schuif onder de kop): hoeveel miniaturen naast elkaar, nooit
+  // meer dan er bij de kleinste maat (150 px) in het paneel passen.
+  const [binnenBreedte, setBinnenBreedte] = createSignal(0);
+  const [keuze, setKeuze] = createSignal(gekozenKolommen());
+  const maxKolommen = () => aantalKolommen(binnenBreedte());
+  const kolommen = () => getoondeKolommen(binnenBreedte(), keuze());
+  const kiesKolommen = (n) => {
+    // De hoogste stand betekent: zoveel als er passen (ook als het paneel breder wordt).
+    const k = n >= maxKolommen() ? 0 : n;
+    setKeuze(k);
+    zetGekozenKolommen(k);
+  };
 
   const pages = () => {
     const count = pageCount();
@@ -69,6 +84,16 @@ export default function ThumbnailsPanel() {
 
   onMount(() => {
     if (!containerRef) return;
+    const meet = () => {
+      const cs = getComputedStyle(containerRef);
+      setBinnenBreedte(containerRef.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    };
+    meet();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(meet);
+      ro.observe(containerRef);
+      onCleanup(() => ro.disconnect());
+    }
     sleep = createOrganizerPointerDrag(containerRef, {
       keyAt(target) {
         if (target.closest?.('input, button, textarea, select, a')) return null;
@@ -221,7 +246,22 @@ export default function ThumbnailsPanel() {
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5h8l4.5 4.5-4.5 4.5h-8z"/><path d="M4 6.5h4M4 9.5h5"/></svg>
         </button>
       </div>
-      <div class="thumbnails-container" id="thumbnails-container" ref={(el) => { containerRef = el; setContainerRef(el); }} tabIndex={0} on:keydown={handleKeyDown}>
+      <Show when={maxKolommen() > 1}>
+        <div class="thumbnails-kolommen" title={t('leftPanel.thumbnailColumns') || 'Thumbnails across'}>
+          <input
+            type="range"
+            min="1"
+            max={maxKolommen()}
+            step="1"
+            value={kolommen()}
+            aria-label={t('leftPanel.thumbnailColumns') || 'Thumbnails across'}
+            onInput={(e) => kiesKolommen(Number(e.currentTarget.value))}
+          />
+          <span class="thumbnails-kolommen-getal">{kolommen()}</span>
+        </div>
+      </Show>
+      <div class="thumbnails-container" id="thumbnails-container" ref={(el) => { containerRef = el; setContainerRef(el); }} tabIndex={0} on:keydown={handleKeyDown}
+        style={{ 'grid-template-columns': `repeat(${kolommen()}, minmax(0, 1fr))` }}>
         <For each={pages()}>
           {(pageNum) => (
             <ThumbnailItem

@@ -1297,3 +1297,24 @@ body.pdf-cursor-override #canvas-container * {
   border: 1px solid var(--theme-accent, #0078d7);
   background: color-mix(in srgb, var(--theme-accent, #0078d7) 16%, transparent);
 }
+
+/* Schuif: hoeveel miniaturen naast elkaar (ThumbnailsPanel.jsx). */
+.thumbnails-kolommen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 4px;
+}
+.thumbnails-kolommen input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--theme-accent, #e05a1c);
+  cursor: pointer;
+}
+.thumbnails-kolommen-getal {
+  min-width: 1.2em;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--theme-text, #ddd);
+}
