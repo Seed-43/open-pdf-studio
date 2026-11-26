@@ -9,7 +9,9 @@
     "measureTitle": "Реальна довжина",
     "measureQuestion": "Яка реальна довжина цієї відстані?",
     "measuredOnPaper": "Виміряно на папері",
-    "computedScale": "Обчислений масштаб"
+    "computedScale": "Обчислений масштаб",
+    "width": "Width ({{unit}})",
+    "height": "Height ({{unit}})"
   },
   "measurements": {
     "scale": "Масштаб",
@@ -173,6 +175,8 @@
     "iconTag": "Ярлик"
   },
   "stylePresets": {
+    "stylePainter": "Пензель стилю",
+    "stylePainterHint": "Наведіть вказівник на анотації, щоб застосувати скопійований стиль. Esc або права кнопка миші вимикає пензель.",
     "label": "Стиль лінії",
     "applyPlaceholder": "Застосувати стиль…",
     "noPresets": "Немає збережених стилів",
@@ -252,6 +256,7 @@
     "title": "Назва",
     "author": "Автор",
     "subject": "Тема",
+    "keywords": "Ключові слова",
     "creator": "Створювач",
     "producer": "Виробник",
     "pdfVersion": "Версія PDF",
@@ -438,6 +443,7 @@
     "portfolio": "PDF-портфоліо",
     "recognizeForm": "Розпізнати поля форми",
     "toolSets": "Набори інструментів",
+    "stamps": "Штампи",
     "layersSetDefault": "Зробити типовим",
     "layersSetDefaultTitle": "Зберегти поточну видимість шарів як типовий стан документа. Його буде записано у файл під час наступного збереження.",
     "layersDefaultPending": "Стане типовим під час збереження",
@@ -459,6 +465,9 @@
     "scaleAuto": "Масштаб документа",
     "scaleTooltip": "Перевизначити масштаб для цієї анотації (одиниць на пункт). Залиште порожнім, щоб використати масштаб документа/області.",
     "unit": "Одиниця",
+    "areaUnit": "Area unit",
+    "areaUnitAuto": "Follows scale",
+    "areaUnitTooltip": "Unit in which the area is shown, such as acres or hectares. Lengths and edge lengths keep the unit of the scale.",
     "precision": "Точність (десяткові знаки)",
     "dimType": "Тип",
     "dimTypeCustom": "Користувацький",
@@ -480,7 +489,9 @@
     "depthNone": "Немає",
     "depthTooltip": "Висота стіни, товщина перекриття тощо в одиниці вимірювання. Довжина × глибина дає площу, площа × глибина — об'єм.",
     "surface": "Площа",
-    "volume": "Об'єм"
+    "volume": "Об'єм",
+    "noScaleHint": "This document has no scale yet: the value is not the real size.",
+    "noScaleCalibrate": "Set scale (Calibrate)…"
   },
   "schedules": {
     "title": "Специфікації",
@@ -587,7 +598,103 @@
   "wall": {
     "joinAtStart": "З'єднання на початку",
     "joinAtEnd": "З'єднання в кінці",
-    "joinHint": "Вимкнено: цей кінець стіни ніколи не з'єднується під кутом, Т-подібно чи з обрізанням по іншій стіні; він залишається прямим там, де намальований."
+    "joinHint": "Вимкнено: цей кінець стіни ніколи не з'єднується під кутом, Т-подібно чи з обрізанням по іншій стіні; він залишається прямим там, де намальований.",
+    "title": "Wall",
+    "thickness": "Thickness (mm)",
+    "material": "Material",
+    "insulationMaterial": "Insulation material",
+    "materials": {
+      "nen47-metselwerk-baksteen": "Brickwork",
+      "nen47-metselwerk-kunststeen": "Sand-lime brick",
+      "nen47-beton-prefab": "Precast concrete",
+      "nen47-beton-gewapend": "Concrete (reinforced)",
+      "isolatie": "Insulation",
+      "none": "No hatch"
+    },
+    "insulation": {
+      "steenwol": "Stone wool",
+      "glaswol": "Glass wool"
+    }
+  },
+  "betonbalk": {
+    "title": "Concrete beam",
+    "profile": "Profile (w×h)",
+    "custom": "Custom…",
+    "width": "Width (mm)",
+    "height": "Height (mm)",
+    "lineStyle": "Line style",
+    "lineSolid": "Solid",
+    "lineDashed": "Dashed (above the view plane)",
+    "showCentreline": "Show centreline",
+    "showTag": "Show tag",
+    "tagText": "Tag text"
+  },
+  "systeemraster": {
+    "title": "System",
+    "systemType": "System type",
+    "manageTypes": "Manage types…",
+    "stripWidthType": "Strip width (mm) — type",
+    "cellXType": "Cell size X (mm) — type",
+    "cellYType": "Cell size Y (mm) — type",
+    "tileWidth": "Tile width (mm)",
+    "tileHeight": "Tile height (mm)",
+    "unconfirmed": "unconfirmed",
+    "addOpening": "Add opening",
+    "edgeProfile": "Edge profile",
+    "edgeProfileType": "Edge profile — type",
+    "edgeProfileSegment": "Edge profile (this segment)",
+    "edgeFromType": "(from type: {{value}})",
+    "edge": {
+      "geen": "None",
+      "hoeklijn": "Angle trim",
+      "schaduwvoeg": "Shadow gap"
+    },
+    "gridAngle": "Grid angle (°)",
+    "centreGrid": "Centre grid",
+    "equalizeX": "Equalize X (edge pieces left = right)",
+    "equalizeY": "Equalize Y (edge pieces top = bottom)",
+    "edgeCondition": "Edge condition",
+    "edgeShowCut": "Show cut tiles",
+    "edgeEnforceMin": "Enforce minimum edge size",
+    "minEdge": "Minimum edge size (mm)",
+    "partPanel": "Part: panel ({{ix}},{{iy}})",
+    "partEdge": "Part: edge segment {{n}}",
+    "partStrip": "Part: strip #{{n}}",
+    "partOpening": "Part: opening",
+    "partLine": "Part: grid line {{direction}} #{{n}}",
+    "vertical": "vertical",
+    "horizontal": "horizontal",
+    "panelType": "Panel type",
+    "componentOption": "Component: {{name}}",
+    "otherComponent": "Other component…",
+    "size": "Size",
+    "deleteToTile": "(Delete = back to tile)",
+    "length": "Length",
+    "strip": "Strip",
+    "stripWidth": "Width: {{mm}} mm",
+    "stripFitting": "(fitting strip)",
+    "stripLength": "Length: {{mm}} mm",
+    "stripPosition": "Position: {{mm}} mm from the edge",
+    "openingSize": "Opening size (mm)",
+    "widthLetter": "W",
+    "heightLetter": "H",
+    "openingPosition": "Position (mm, from top left)",
+    "regime": "Regime",
+    "regimeSmall": "Small (plain hole)",
+    "regimeTrimmer": "Trimmer bar",
+    "regimeHeavy": "Reinforced edge line",
+    "deleteRemovesOpening": "Delete removes the opening",
+    "gridLine": "Grid line",
+    "lineDirection": "Direction: {{value}}",
+    "lineIndex": "Index: {{n}}",
+    "linePosition": "Position: {{mm}} mm from the origin",
+    "edgePieces": "Edge pieces",
+    "edgeUnconfirmed": "unconfirmed (the type is missing a size)",
+    "edgeLeft": "Left: {{value}}",
+    "edgeRight": "Right: {{value}}",
+    "edgeTop": "Top: {{value}}",
+    "edgeBottom": "Bottom: {{value}}",
+    "fullTile": "— (full tile)"
   },
   "tekeninstellingen": {
     "title": "Параметри креслення",
@@ -700,6 +807,7 @@
       "height": "Висота",
       "location": "Розташування",
       "locationSource": "Джерело розташування",
+      "layer": "Шар",
       "rebarMark": "Позиція",
       "rebarDiameter": "Ø",
       "rebarShape": "Форма гнуття",
@@ -969,10 +1077,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Огорожа (коло)",
+    "fence-square": "Огорожа (квадрат)",
+    "gas": "Газ",
+    "hot-water": "Гаряча вода",
+    "zigzag": "Зигзаг",
+    "insulation": "Ізоляція",
+    "double": "Подвійна",
+    "tracks": "Рейки",
+    "road": "Дорога"
   }
 }

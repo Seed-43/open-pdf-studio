@@ -17,6 +17,7 @@
   "dontShowAgain": "No volver a mostrar",
   "none": "Ninguno",
   "mixed": "Mixto",
+  "dragToChange": "Drag to change",
   "export": "Exportar",
   "import": "Importar",
   "print": "Imprimir",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "El texto no se ha modificado: ninguna fuente disponible tiene estos caracteres, así que no se pueden guardar: {{chars}}",
   "textEditMissingGlyphsLater": "Ninguna fuente disponible tiene estos caracteres, así que no se pueden guardar: {{chars}}. Cambie este texto; hasta entonces no se puede guardar el PDF.",
   "textEditMissingGlyphsSave": "El PDF no se ha guardado: un texto editado contiene caracteres que no tiene ninguna fuente disponible: {{chars}}. Cambie ese texto y vuelva a guardar.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "No se pudo crear el documento: {{error}}",
   "failedToReplacePage": "No se pudo reemplazar la página: {{error}}",
   "failedToMergeFile": "Error al combinar: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Rango de páginas no válido. Ingrese números de página válidos.",
   "appName": "Open PDF Studio",
   "noDocuments": "Ningún PDF seleccionado",
@@ -259,6 +264,8 @@
     "openInSplitView": "Abrir en vista dividida",
     "openInNewWindow": "Abrir en una ventana nueva",
     "closeTab": "Cerrar pestaña",
+    "closeOtherTabs": "Cerrar las demás pestañas",
+    "closeAllTabs": "Cerrar todas las pestañas",
     "nextTab": "Pestaña siguiente",
     "previousTab": "Pestaña anterior",
     "newTabForDocument": "Nueva pestaña para este documento"
@@ -380,5 +387,6 @@
     "scanFailed": "No se pudo crear una página a partir de la foto: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "{{count}} anotaciones importadas de XFDF ({{duplicates}} ya existían, {{replies}} respuestas nuevas)"
+  "xfdfImportMerged": "{{count}} anotaciones importadas de XFDF ({{duplicates}} ya existían, {{replies}} respuestas nuevas)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

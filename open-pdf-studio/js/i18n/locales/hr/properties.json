@@ -9,7 +9,9 @@
     "measureTitle": "Stvarna duljina",
     "measureQuestion": "Kolika je stvarna duljina ove udaljenosti?",
     "measuredOnPaper": "Izmjereno na papiru",
-    "computedScale": "Izračunato mjerilo"
+    "computedScale": "Izračunato mjerilo",
+    "width": "Width ({{unit}})",
+    "height": "Height ({{unit}})"
   },
   "measurements": {
     "scale": "Mjerilo",
@@ -173,6 +175,8 @@
     "iconTag": "Oznaka"
   },
   "stylePresets": {
+    "stylePainter": "Kist stila",
+    "stylePainterHint": "Prijeđite preko bilješki za primjenu kopiranog stila. Esc ili desni klik zaustavlja kist.",
     "label": "Stil linije",
     "applyPlaceholder": "Primijeni stil…",
     "noPresets": "Nema spremljenih stilova",
@@ -252,6 +256,7 @@
     "title": "Naslov",
     "author": "Autor",
     "subject": "Predmet",
+    "keywords": "Ključne riječi",
     "creator": "Kreator",
     "producer": "Proizvođač",
     "pdfVersion": "PDF verzija",
@@ -438,6 +443,7 @@
     "portfolio": "PDF portfelj",
     "recognizeForm": "Prepoznaj polja obrasca",
     "toolSets": "Skupovi alata",
+    "stamps": "Pečati",
     "layersSetDefault": "Postavi kao zadano",
     "layersSetDefaultTitle": "Spremi trenutačnu vidljivost slojeva kao zadano stanje dokumenta. Zapisuje se u datoteku pri sljedećem spremanju.",
     "layersDefaultPending": "Postaje zadano pri spremanju",
@@ -459,6 +465,9 @@
     "scaleAuto": "Mjerilo dokumenta",
     "scaleTooltip": "Zamijeni mjerilo za ovu oznaku (jedinice po točki). Ostavite prazno za mjerilo dokumenta/područja.",
     "unit": "Jedinica",
+    "areaUnit": "Area unit",
+    "areaUnitAuto": "Follows scale",
+    "areaUnitTooltip": "Unit in which the area is shown, such as acres or hectares. Lengths and edge lengths keep the unit of the scale.",
     "precision": "Preciznost (decimale)",
     "dimType": "Vrsta",
     "dimTypeCustom": "Prilagođeno",
@@ -480,7 +489,9 @@
     "depthNone": "Nema",
     "depthTooltip": "Visina zida, debljina ploče itd., u jedinici mjerenja. Duljina × dubina daje površinu, površina × dubina obujam.",
     "surface": "Površina",
-    "volume": "Obujam"
+    "volume": "Obujam",
+    "noScaleHint": "This document has no scale yet: the value is not the real size.",
+    "noScaleCalibrate": "Set scale (Calibrate)…"
   },
   "schedules": {
     "title": "Iskazi",
@@ -587,7 +598,103 @@
   "wall": {
     "joinAtStart": "Spoji na početku",
     "joinAtEnd": "Spoji na kraju",
-    "joinHint": "Isključeno: ovaj kraj zida nikad se ne spaja pod kutom, ne spaja se u T niti se obrezuje uz drugi zid; zadržava ravan kraj ondje gdje je nacrtan."
+    "joinHint": "Isključeno: ovaj kraj zida nikad se ne spaja pod kutom, ne spaja se u T niti se obrezuje uz drugi zid; zadržava ravan kraj ondje gdje je nacrtan.",
+    "title": "Wall",
+    "thickness": "Thickness (mm)",
+    "material": "Material",
+    "insulationMaterial": "Insulation material",
+    "materials": {
+      "nen47-metselwerk-baksteen": "Brickwork",
+      "nen47-metselwerk-kunststeen": "Sand-lime brick",
+      "nen47-beton-prefab": "Precast concrete",
+      "nen47-beton-gewapend": "Concrete (reinforced)",
+      "isolatie": "Insulation",
+      "none": "No hatch"
+    },
+    "insulation": {
+      "steenwol": "Stone wool",
+      "glaswol": "Glass wool"
+    }
+  },
+  "betonbalk": {
+    "title": "Concrete beam",
+    "profile": "Profile (w×h)",
+    "custom": "Custom…",
+    "width": "Width (mm)",
+    "height": "Height (mm)",
+    "lineStyle": "Line style",
+    "lineSolid": "Solid",
+    "lineDashed": "Dashed (above the view plane)",
+    "showCentreline": "Show centreline",
+    "showTag": "Show tag",
+    "tagText": "Tag text"
+  },
+  "systeemraster": {
+    "title": "System",
+    "systemType": "System type",
+    "manageTypes": "Manage types…",
+    "stripWidthType": "Strip width (mm) — type",
+    "cellXType": "Cell size X (mm) — type",
+    "cellYType": "Cell size Y (mm) — type",
+    "tileWidth": "Tile width (mm)",
+    "tileHeight": "Tile height (mm)",
+    "unconfirmed": "unconfirmed",
+    "addOpening": "Add opening",
+    "edgeProfile": "Edge profile",
+    "edgeProfileType": "Edge profile — type",
+    "edgeProfileSegment": "Edge profile (this segment)",
+    "edgeFromType": "(from type: {{value}})",
+    "edge": {
+      "geen": "None",
+      "hoeklijn": "Angle trim",
+      "schaduwvoeg": "Shadow gap"
+    },
+    "gridAngle": "Grid angle (°)",
+    "centreGrid": "Centre grid",
+    "equalizeX": "Equalize X (edge pieces left = right)",
+    "equalizeY": "Equalize Y (edge pieces top = bottom)",
+    "edgeCondition": "Edge condition",
+    "edgeShowCut": "Show cut tiles",
+    "edgeEnforceMin": "Enforce minimum edge size",
+    "minEdge": "Minimum edge size (mm)",
+    "partPanel": "Part: panel ({{ix}},{{iy}})",
+    "partEdge": "Part: edge segment {{n}}",
+    "partStrip": "Part: strip #{{n}}",
+    "partOpening": "Part: opening",
+    "partLine": "Part: grid line {{direction}} #{{n}}",
+    "vertical": "vertical",
+    "horizontal": "horizontal",
+    "panelType": "Panel type",
+    "componentOption": "Component: {{name}}",
+    "otherComponent": "Other component…",
+    "size": "Size",
+    "deleteToTile": "(Delete = back to tile)",
+    "length": "Length",
+    "strip": "Strip",
+    "stripWidth": "Width: {{mm}} mm",
+    "stripFitting": "(fitting strip)",
+    "stripLength": "Length: {{mm}} mm",
+    "stripPosition": "Position: {{mm}} mm from the edge",
+    "openingSize": "Opening size (mm)",
+    "widthLetter": "W",
+    "heightLetter": "H",
+    "openingPosition": "Position (mm, from top left)",
+    "regime": "Regime",
+    "regimeSmall": "Small (plain hole)",
+    "regimeTrimmer": "Trimmer bar",
+    "regimeHeavy": "Reinforced edge line",
+    "deleteRemovesOpening": "Delete removes the opening",
+    "gridLine": "Grid line",
+    "lineDirection": "Direction: {{value}}",
+    "lineIndex": "Index: {{n}}",
+    "linePosition": "Position: {{mm}} mm from the origin",
+    "edgePieces": "Edge pieces",
+    "edgeUnconfirmed": "unconfirmed (the type is missing a size)",
+    "edgeLeft": "Left: {{value}}",
+    "edgeRight": "Right: {{value}}",
+    "edgeTop": "Top: {{value}}",
+    "edgeBottom": "Bottom: {{value}}",
+    "fullTile": "— (full tile)"
   },
   "tekeninstellingen": {
     "title": "Postavke crteža",
@@ -700,6 +807,7 @@
       "height": "Visina",
       "location": "Lokacija",
       "locationSource": "Izvor lokacije",
+      "layer": "Sloj",
       "rebarMark": "Pozicija",
       "rebarDiameter": "Ø",
       "rebarShape": "Oblik savijanja",
@@ -969,10 +1077,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Ograda (krug)",
+    "fence-square": "Ograda (kvadrat)",
+    "gas": "Plin",
+    "hot-water": "Topla voda",
+    "zigzag": "Cikcak",
+    "insulation": "Izolacija",
+    "double": "Dvostruka",
+    "tracks": "Tračnice",
+    "road": "Cesta"
   }
 }

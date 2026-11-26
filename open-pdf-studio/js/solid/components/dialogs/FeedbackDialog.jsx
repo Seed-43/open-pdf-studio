@@ -14,14 +14,20 @@ const MAX_TOTAL_SIZE = 1024 * 1024; // 1MB
 const MAX_MESSAGE = 5000;
 const MIN_MESSAGE = 10;
 
-export default function FeedbackDialog() {
+const CATEGORIEEN = ['general', 'bug', 'feature'];
+
+// `props.data` mag het venster vooraf invullen (bv. de melding over een
+// virusscanner, help/virusscanner-melding.js): `category`, `message`, en een
+// `hint` die boven het bericht zegt wat erin moet staan.
+export default function FeedbackDialog(props) {
   const { t } = useTranslation('dialogs');
   const { t: tCommon } = useTranslation('common');
+  const vooraf = props?.data || {};
 
   const [email, setEmail] = createSignal('');
   const [fullName, setFullName] = createSignal('');
-  const [category, setCategory] = createSignal('general');
-  const [message, setMessage] = createSignal('');
+  const [category, setCategory] = createSignal(CATEGORIEEN.includes(vooraf.category) ? vooraf.category : 'general');
+  const [message, setMessage] = createSignal(typeof vooraf.message === 'string' ? vooraf.message.slice(0, MAX_MESSAGE) : '');
   const [images, setImages] = createSignal([]);
   const [sentiment, setSentiment] = createSignal(null);
   const [appVersion, setAppVersion] = createSignal('');
@@ -184,9 +190,9 @@ export default function FeedbackDialog() {
   const SENTIMENT_LABELS = { 1: 'Frustrated', 2: 'Neutral', 3: 'Happy' };
 
   const sentiments = [
-    { value: 1, emoji: '\u{1F61E}', label: () => t('feedback.sentimentFrustrated') },
-    { value: 2, emoji: '\u{1F610}', label: () => t('feedback.sentimentNeutral') },
-    { value: 3, emoji: '\u{1F60A}', label: () => t('feedback.sentimentHappy') },
+    { value: 1, mouth: 'M 6 14 Q 10 9 14 14', label: () => t('feedback.sentimentFrustrated') },
+    { value: 2, mouth: 'M 6 12 H 14', label: () => t('feedback.sentimentNeutral') },
+    { value: 3, mouth: 'M 6 11 Q 10 17 14 11', label: () => t('feedback.sentimentHappy') },
   ];
 
   return (
@@ -239,6 +245,9 @@ export default function FeedbackDialog() {
 
           {/* Message */}
           <div class="feedback-section">
+            <Show when={vooraf.hint}>
+              <div class="feedback-label">{vooraf.hint}</div>
+            </Show>
             <textarea
               class="feedback-message"
               placeholder={t('feedback.messagePlaceholder')}
@@ -291,8 +300,17 @@ export default function FeedbackDialog() {
                     class={`feedback-sentiment-btn${sentiment() === s.value ? ' active' : ''}`}
                     onClick={() => setSentiment(sentiment() === s.value ? null : s.value)}
                     title={s.label()}
+                    aria-label={s.label()}
+                    aria-pressed={sentiment() === s.value}
                   >
-                    {s.emoji}
+                    {/* Keep faces independent of the COLRv1 color-font path reported in #1214. */}
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"
+                      fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                      <circle cx="10" cy="10" r="8.5" />
+                      <circle cx="7" cy="7" r="0.8" fill="currentColor" stroke="none" />
+                      <circle cx="13" cy="7" r="0.8" fill="currentColor" stroke="none" />
+                      <path d={s.mouth} />
+                    </svg>
                   </button>
                 )}
               </For>

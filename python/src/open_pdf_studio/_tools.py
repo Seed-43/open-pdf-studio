@@ -418,7 +418,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
         "title": "Find repeated symbols",
         "read_only": False,
         "destructive": False,
-        "params": {"action": "action", "document_id": "documentId", "template_page": "templatePage", "rect": "rect", "pages": "pages", "threshold": "threshold", "rotations": "rotations", "scales": "scales", "query_id": "queryId", "id": "id", "ids": "ids", "category": "category"},
+        "params": {"action": "action", "document_id": "documentId", "template_page": "templatePage", "rect": "rect", "pages": "pages", "threshold": "threshold", "rotations": "rotations", "scales": "scales", "exclude_regions": "excludeRegions", "within_region": "withinRegion", "min_score": "minScore", "detect_regions": "detectRegions", "query_id": "queryId", "id": "id", "ids": "ids", "category": "category"},
         "required": ("action", "documentId"),
     },
     "app_workbook_bindings": {
@@ -538,7 +538,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
         "title": "Get quantity take-off",
         "read_only": True,
         "destructive": False,
-        "params": {"name": "name", "schedule_id": "scheduleId"},
+        "params": {"area_unit": "areaUnit", "name": "name", "schedule_id": "scheduleId"},
         "required": (),
     },
     "app_place_schedule": {
@@ -547,6 +547,22 @@ TOOLS: Dict[str, Dict[str, Any]] = {
         "read_only": False,
         "destructive": False,
         "params": {"config": "config", "name": "name", "page": "page", "schedule_id": "scheduleId", "template_id": "templateId", "x": "x", "y": "y"},
+        "required": (),
+    },
+    "app_update_schedule": {
+        "method": "update_schedule",
+        "title": "Update quantity schedule",
+        "read_only": False,
+        "destructive": True,
+        "params": {"config": "config", "name": "name", "new_name": "newName", "schedule_id": "scheduleId"},
+        "required": (),
+    },
+    "app_delete_schedule": {
+        "method": "delete_schedule",
+        "title": "Delete quantity schedule",
+        "read_only": False,
+        "destructive": True,
+        "params": {"name": "name", "schedule_id": "scheduleId"},
         "required": (),
     },
     "app_structural_layout": {
@@ -857,7 +873,10 @@ class ToolMethods:
         png_base64, width, height, scope, bounds: { x, y, width, height } (the
         captured area in CSS px), devicePixelRatio }. 'window' and 'element' use
         a native capture of the web view and are available on Windows only for
-        now; on other platforms they return an error.
+        now; on other platforms they return an error. Inline results also
+        include an MCP image content item (image/png); the first text item
+        retains the complete legacy JSON including png_base64. This tool has no
+        path parameter; use app_capture_region for file export.
 
         Args:
             scope (one of "document", "window", "element"; default "document"):
@@ -886,7 +905,15 @@ class ToolMethods:
         Returns { page, rect, width, height, dpi, limited, mime } plus
         image_base64, or with `path` the image is written to that file and {
         path, bytes } is returned instead of the base64. Nothing is put on the
-        clipboard.
+        clipboard. Inline results also include an MCP image content item with
+        the actual PNG/JPEG MIME type; the first text item retains the complete
+        legacy JSON. With path, the result stays file metadata only. Export
+        requires an already granted filesystem path and OS write permission;
+        TEMP, Pictures and Documents are not automatically granted. Select a
+        destination through Home > Screenshot > Save, reuse an already granted
+        export location, or omit path. A forbidden-path error lists current
+        allowed and denied path patterns; window permissions and denied paths
+        still apply.
 
         Args:
             dpi (number; default 150, min 10, max 2400): Resolution in pixels
@@ -894,8 +921,10 @@ class ToolMethods:
             format (one of "png", "jpeg"; default "png")
             height (number): Height in app points.
             page (integer; min 1): Page number (default: the current page).
-            path (string): Absolute file path to write the image to, instead of
-                returning it as base64.
+            path (string): Absolute file path in an already granted filesystem
+                location. Writes the image instead of returning inline image
+                content. No automatic access to TEMP, Pictures or Documents; omit
+                path to receive an image without writing a file.
             quality (integer; default 90, min 1, max 100): JPEG quality.
             width (number): Width in app points.
             x (number): Left edge in app points.
@@ -1096,7 +1125,8 @@ class ToolMethods:
         mergedFiles, pagesInserted, pagesBefore, pagesAfter, filePath };
         mergedFiles counts the files that really went in. A file that stays out
         makes ok false: a preview PDF of the CAD import is refused (reason
-        preview-pdf), a file without pages is refused (no-pages), an unreadable
+        preview-pdf), a file without pages is refused (no-pages), a protected
+        file that could not be unlocked is refused (protected), an unreadable
         file fails. Then error names the files, refused [{ file, reason }] and
         failed [{ file, error }] list them, and mergedFiles and pagesAfter show
         what did go in.
@@ -1423,26 +1453,51 @@ class ToolMethods:
         corners as points:[{x,y},...] (>= 3), or x/y/width/height (+ optional
         sides, default 6) for a regular polygon in that box;
         polyline/filledArea/measureArea/measurePerimeter need
-        points:[{x,y},...]; spline needs controlPoints; draw needs path; comment
-        needs x/y; link makes the same hyperlink as the Link tool and needs a
-        target, either uri (web or e-mail address: http, https, mailto, tel or
-        ftp) or page (target page in this document, 1-based; then the annotation
-        itself goes on the top-level page) with optional view "XYZ" (default,
-        top of the page), "Fit" or {type:"XYZ",left,top,zoom} (left/top in PDF
-        points), plus x/y/width/height for the click box or
-        quads:[[ul,ur,ll,lr],...] for one box per text line (written as
-        /QuadPoints), optional border "none" (default) | "solid" | "underline"
-        with color and lineWidth; a link to a page follows that page when pages
-        are moved, inserted or deleted, and becomes broken when its target page
-        is deleted. Optional style props (color, strokeColor, fillColor,
-        lineWidth, opacity, text, fontSize, scaleString, units, leaderStartX/Y,
-        leaderEndX/Y, dimShowUnit (measureDistance: false shows the number
-        only), dimLineOvershootMm / dimExtGapMm / dimExtOvershootMm
-        (measureDistance: overshoot of the dimension line, gap and overshoot of
-        the extension lines, in paper mm), measureShowLabel (measureArea: false
-        hides its own label), ...) override the tool defaults. measure*
-        annotations get measureText computed from the document scale
-        automatically. Returns the new annotation id.
+        points:[{x,y},...]; polyline and polygon (given as points) also take
+        optional curves: one entry per segment (segment i runs from point i to
+        point i+1; a polygon has one more, back to the first point), null for a
+        straight segment or {c1x,c1y,c2x,c2y} for a cubic Bezier curve, with the
+        first control point relative to the start point of the segment and the
+        second relative to its end point (app_get_annotation returns the same
+        field; a shape without curves has none; the measure tools do not take
+        curves); measurePerimeter follows the supplied open point sequence by
+        default; on creation, optional closed:true (boolean, >= 3 points)
+        appends the first point if needed and includes the closing edge in the
+        measurement; already repeated endpoints are not duplicated, and
+        closed:false or omission leaves the supplied sequence unchanged; spline
+        needs controlPoints; draw needs path; comment needs x/y; link makes the
+        same hyperlink as the Link tool and needs a target, either uri (web or
+        e-mail address: http, https, mailto, tel or ftp) or page (target page in
+        this document, 1-based; then the annotation itself goes on the top-level
+        page) with optional view "XYZ" (default, top of the page), "Fit" or
+        {type:"XYZ",left,top,zoom} (left/top in PDF points), plus
+        x/y/width/height for the click box or quads:[[ul,ur,ll,lr],...] for one
+        box per text line (written as /QuadPoints), optional border "none"
+        (default) | "solid" | "underline" with color and lineWidth; a link to a
+        page follows that page when pages are moved, inserted or deleted, and
+        becomes broken when its target page is deleted. Optional style props
+        (color, strokeColor, fillColor, lineWidth, opacity, text, fontSize,
+        scaleString, units, leaderStartX/Y, leaderEndX/Y, dimShowUnit
+        (measureDistance: false shows the number only), dimLineOvershootMm /
+        dimExtGapMm / dimExtOvershootMm (measureDistance: overshoot of the
+        dimension line, gap and overshoot of the extension lines, in paper mm),
+        measureShowLabel (measureArea: false hides its own label), ...) override
+        the tool defaults. measure* annotations get measureText computed from
+        the document scale automatically; the app does every unit conversion.
+        measureArea: `units` (or `measureAreaUnit`) sets the unit its area is
+        reported in: ac (acres, 1 ac = 43,560 ft2), ha (hectares, 1 ha = 10,000
+        m2), m2, ft2, yd2, ... ("acres", "sq ft" and the superscript forms are
+        understood, a length unit such as ft means ft2, "auto" follows the scale
+        again). measureText then reads e.g. "2.296 ac" and the result carries
+        `area: {value, unit}` with the number in that unit; measureValue /
+        measureUnit stay in the square of the scale unit, as the lengths, edge
+        lengths and perimeter do. Without `units` the area is in the square of
+        the scale unit (mm2 is shown as m2). An unknown unit, or an area unit on
+        a sheet without a real-world scale, is an error and nothing is created.
+        measureDistance / measurePerimeter are reported in the unit of the
+        scale; a different `units` is an error instead of being ignored.
+        scaleRegion `units` is mm, cm, m, in or ft. Returns the new annotation
+        id.
 
         Args:
             type (one of "line", "arrow", "wall", "box", "mask", "redaction",
@@ -1468,8 +1523,10 @@ class ToolMethods:
         """List annotations.
 
         List the active document's annotations as compact JSON (id, type, page,
-        core geometry, colors, text/measureText, and the markup layer when it is
-        not the default layer). Optionally filter to one page or one layer.
+        core geometry, colors, text/measureText, for a measureArea `area:
+        {value, unit}` with the area as a number in the unit it is shown in
+        (acres, hectares, m2, ft2, ...), and the markup layer when it is not the
+        default layer). Optionally filter to one page or one layer.
 
         Args:
             layer (string): Only annotations on this markup layer, by id or
@@ -1484,9 +1541,12 @@ class ToolMethods:
         """Get annotation.
 
         Return the full JSON-safe property set of one annotation by id
-        (functions/DOM refs stripped). A grid line also reports `gridAlignment`:
-        per end its group, whether it is locked, the number of linked ends and
-        whether it can be locked.
+        (functions/DOM refs stripped). A measureArea also reports `area: {value,
+        unit}`: its area as a number in the unit it is shown in
+        (`measureAreaUnit`: ac, ha, m2, ft2, ...; otherwise the square of the
+        scale unit), computed by the app. A grid line also reports
+        `gridAlignment`: per end its group, whether it is locked, the number of
+        linked ends and whether it can be locked.
 
         Args:
             id (string, required)
@@ -1501,10 +1561,21 @@ class ToolMethods:
         Merge `props` onto an existing annotation (geometry, color, lineWidth,
         text, ...). Records a modify-undo step, recomputes measureText when
         measurement geometry changed, and redraws. `id` and `type` are
-        immutable. `layer` moves the annotation to another markup layer; `props`
-        may then be empty. Grid line (parametricSymbol `stramien`): `alignStart`
-        / `alignEnd` true couples that end with the aligned ends of the other
-        grid lines (dragging one end then moves them all), false unlocks it.
+        immutable. polyline / polygon: `curves` (one entry per segment, null or
+        {c1x,c1y,c2x,c2y}, see app_create_annotation) sets the Bezier segments,
+        in the coordinates of `points`; `curves: null` makes every segment
+        straight, and new `points` without `curves` also give straight segments.
+        measureArea: `units` (or `measureAreaUnit`) changes the unit its area is
+        reported in (ac, ha, m2, ft2, yd2, ...; `auto` follows the scale again),
+        the app converts and the result carries `area: {value, unit}`; an
+        unknown unit, or an area unit on a sheet without a real-world scale, is
+        an error and changes nothing. measureDistance / measurePerimeter keep
+        the unit of the scale: a different `units` is an error. scaleRegion
+        `units` is mm, cm, m, in or ft. `layer` moves the annotation to another
+        markup layer; `props` may then be empty. Grid line (parametricSymbol
+        `stramien`): `alignStart` / `alignEnd` true couples that end with the
+        aligned ends of the other grid lines (dragging one end then moves them
+        all), false unlocks it.
 
         Args:
             id (string, required)
@@ -1740,15 +1811,27 @@ class ToolMethods:
         """
         return self._call_tool("app_recognize_form", _pack({"action": action, "documentId": document_id, "pages": pages, "ocr": ocr, "lang": lang, "revision": revision, "sourceId": source_id, "outputPath": output_path, "candidates": candidates}))
 
-    def search_symbols(self, action: Literal["search", "accept", "navigate"], document_id: str, *, template_page: Optional[int] = None, rect: Optional[Dict[str, Any]] = None, pages: Optional[List[int]] = None, threshold: Optional[float] = None, rotations: Optional[List[Literal[0, 90, 180, 270]]] = None, scales: Optional[List[float]] = None, query_id: Optional[str] = None, id: Optional[str] = None, ids: Optional[List[str]] = None, category: Optional[Dict[str, Any]] = None) -> Any:
+    def search_symbols(self, action: Literal["search", "accept", "navigate"], document_id: str, *, template_page: Optional[int] = None, rect: Optional[Dict[str, Any]] = None, pages: Optional[List[int]] = None, threshold: Optional[float] = None, rotations: Optional[List[Literal[0, 90, 180, 270]]] = None, scales: Optional[List[float]] = None, exclude_regions: Optional[List[Dict[str, Any]]] = None, within_region: Optional[Dict[str, Any]] = None, min_score: Optional[float] = None, detect_regions: Optional[bool] = None, query_id: Optional[str] = None, id: Optional[str] = None, ids: Optional[List[str]] = None, category: Optional[Dict[str, Any]] = None) -> Any:
         """Find repeated symbols.
 
         Search page artwork for a selected symbol rectangle in current page-view
-        coordinates at scale 1. Review candidates before accept, which creates
-        undoable standard count annotations without duplicating same-category
-        counts at the same location. Search bounded to 20 pages, 1200 pixels per
-        edge and 1000 results. Similarity is not certainty. Results expire after
-        20 minutes or source changes. navigate reveals a result.
+        coordinates at scale 1. Those are points with the origin top left of the
+        page as shown, rotation included; match bounds, excludeRegions and
+        withinRegion use them too. Candidates whose centre lies inside an
+        excludeRegions rectangle or outside withinRegion are dropped and counted
+        in summary.excluded; a region without page applies to every searched
+        page. Nothing else is dropped. Every match has review, and reviewReasons
+        when true: belowMinScore (score under the optional minScore), legend or
+        titleBlock (centre inside a legend or title block found in the page
+        text, listed in detectedRegions; a text-layer heuristic that finds
+        nothing on scans, off with detectRegions false). A legend shows each
+        symbol once and title block text can resemble one, so summary.safe, the
+        matches without a review flag, is the count to start from. Review
+        candidates before accept, which creates undoable standard count
+        annotations without duplicating same-category counts at the same
+        location. Search bounded to 20 pages, 1200 pixels per edge and 1000
+        results. Similarity is not certainty. Results expire after 20 minutes or
+        source changes. navigate reveals a result.
 
         Args:
             action (one of "search", "accept", "navigate", required)
@@ -1759,6 +1842,10 @@ class ToolMethods:
             threshold (number; min 0.5, max 1)
             rotations (array)
             scales (array)
+            exclude_regions (array) [MCP: excludeRegions]
+            within_region (object) [MCP: withinRegion]
+            min_score (number; min 0.5, max 1) [MCP: minScore]
+            detect_regions (boolean) [MCP: detectRegions]
             query_id (string) [MCP: queryId]
             id (string)
             ids (array)
@@ -1766,7 +1853,7 @@ class ToolMethods:
 
         MCP tool ``app_search_symbols`` (changes state).
         """
-        return self._call_tool("app_search_symbols", _pack({"action": action, "documentId": document_id, "templatePage": template_page, "rect": rect, "pages": pages, "threshold": threshold, "rotations": rotations, "scales": scales, "queryId": query_id, "id": id, "ids": ids, "category": category}))
+        return self._call_tool("app_search_symbols", _pack({"action": action, "documentId": document_id, "templatePage": template_page, "rect": rect, "pages": pages, "threshold": threshold, "rotations": rotations, "scales": scales, "excludeRegions": exclude_regions, "withinRegion": within_region, "minScore": min_score, "detectRegions": detect_regions, "queryId": query_id, "id": id, "ids": ids, "category": category}))
 
     def workbook_bindings(self, action: Literal["list", "bind", "preview", "refresh", "inspectWorkbook", "export", "remove"], *, id: Optional[str] = None, name: Optional[str] = None, document_id: Optional[str] = None, schedule_id: Optional[str] = None, workbook_path: Optional[str] = None, sheet: Optional[str] = None, path: Optional[str] = None, mappings: Optional[List[Dict[str, Any]]] = None) -> Any:
         """Refresh spreadsheet quantities.
@@ -2111,47 +2198,93 @@ class ToolMethods:
 
         Set the active document's measurement scale calibration (pixels per unit
         + unit, e.g. ~2.835 px/mm for 1:1 at 72 dpi) and recalculate every
-        measurement annotation.
+        measurement annotation. The unit is a LENGTH unit (mm, cm, dm, m, km,
+        in, ft, yd, pt, px); anything else is an error. Acres and hectares are
+        area units: set them per measureArea with `units` in
+        app_create_annotation / app_update_annotation, or per schedule column.
 
         Args:
             pixels_per_unit (number, required) [MCP: pixelsPerUnit]
-            unit (string, required): Unit name, e.g. mm, cm, m, in, ft.
+            unit (string, required): Length unit: mm, cm, dm, m, km, in, ft, yd,
+                pt or px. An area unit (ac, ha) or an unknown unit is rejected.
 
         MCP tool ``app_set_measure_scale`` (modifies or discards state).
         """
         return self._call_tool("app_set_measure_scale", _pack({"pixelsPerUnit": pixels_per_unit, "unit": unit}))
 
-    def get_takeoff(self, *, name: Optional[str] = None, schedule_id: Optional[str] = None) -> Any:
+    def get_takeoff(self, *, area_unit: Optional[str] = None, name: Optional[str] = None, schedule_id: Optional[str] = None) -> Any:
         """Get quantity take-off.
 
         Return take-off totals for the user's named schedules (Staten): per
         schedule the element count, the numeric column grand totals (e.g. area
         m2, length m, count), and per-group subtotals. Optionally target one
-        schedule by id or name; otherwise all schedules are returned.
+        schedule by id or name; otherwise all schedules are returned. `areaUnit`
+        reports every area column in that unit (ac, ha, m2, ft2, ...), converted
+        by the app without changing the schedule; each column states its unit.
         Image/thumbnail columns are reported as counts, never as data-URLs.
+        Schedules are definitions shared by the whole app, not part of one
+        document: the totals are always computed from the annotations of the
+        ACTIVE document (named in `document`), so the same schedule gives other
+        numbers on another tab.
 
         Args:
+            area_unit (string) [MCP: areaUnit]: Report the area columns in this
+                unit: ac (acres), ha (hectares), m2, ft2, yd2, ... An unknown unit
+                is an error.
             name (string): Target one schedule by its display name.
             schedule_id (string) [MCP: scheduleId]: Target one schedule by its
                 id.
 
         MCP tool ``app_get_takeoff`` (read-only).
         """
-        return self._call_tool("app_get_takeoff", _pack({"name": name, "scheduleId": schedule_id}))
+        return self._call_tool("app_get_takeoff", _pack({"areaUnit": area_unit, "name": name, "scheduleId": schedule_id}))
 
     def place_schedule(self, *, config: Optional[Dict[str, Any]] = None, name: Optional[str] = None, page: Optional[float] = None, schedule_id: Optional[str] = None, template_id: Optional[str] = None, x: Optional[float] = None, y: Optional[float] = None) -> Any:
         """Place quantity schedule.
 
-        Build a quantities schedule (Staat) from the annotations in the open
+        Build a quantities schedule (Staat) from the annotations in the active
         document and place it on the page as a table annotation. Without
         scheduleId a new schedule is created from a template (default 'area');
-        `config` then overrides its categories/fields/sort. The table contents
-        are computed by the app from the live annotations - the caller supplies
-        no cell values.
+        `config` is merged over the template (or over the existing schedule).
+        The config is checked BEFORE anything is created: with an unknown
+        category, field or filter operator, or a result without columns, no
+        schedule is left behind and the error lists the valid values. A column
+        converts its rows to one unit: `config.format.<field>.unit`, e.g.
+        {"format": {"area": {"unit": "ac"}}} totals the areas in acres (ha, m2,
+        ft2, ... work the same way). The table contents are computed by the app
+        from the live annotations - the caller supplies no cell values.
+        Schedules are definitions shared by the whole app (kept in the user's
+        preferences), not part of one document: the numbers always come from the
+        document that is active at that moment (named in `document`), and a
+        placed table is a snapshot inside the document it was placed in. Rename
+        or edit a schedule with app_update_schedule, remove it with
+        app_delete_schedule.
 
         Args:
-            config (object): Schedule config: categories, fields, filters, sort,
-                itemize, format. Overrides the template.
+            config (object): Schedule config; every key is optional and replaces
+                that key of the template (or of the existing schedule), the other
+                keys are kept. categories: which elements, any of area, line-based,
+                count, reinforcement, text-annotation, text-built-in, symbol, image,
+                other. fields: the column keys, in order. Every category has
+                category, type, page, label, location, locationSource, layer, color,
+                ifcCategory, count; area adds area, length (the perimeter), dakhoek,
+                realArea; line-based adds length, barCount, barDiameter, barLength,
+                totalBarLength; count adds countCat; text-annotation adds text,
+                fontSize, fontFamily; text-built-in adds text, fontSize; symbol adds
+                thumbnail, symbolId; image adds thumbnail, imageName, width, height;
+                reinforcement adds rebarMark, rebarDiameter, rebarShape, rebarGrade,
+                rebarCount, rebarLength, rebarTotalLength, rebarMassPerM, rebarMass.
+                filters: [{ field, op, value }] with op one of =, !=, >, >=, <, <=,
+                has, none (has/none take no value); all filters must hold; = and !=
+                compare the text exactly (case-sensitive). sort: [{ field, dir:
+                asc|desc, group, header, footer }]; the first level with group:true
+                groups the rows and gives each group a subtotal. itemize: false
+                leaves out the row per element and keeps the subtotals. format: {
+                <field>: { heading, decimals, align: left|right, total, unit } }.
+                The `layer` field holds the name of the markup layer as
+                app_list_layers reports it. Example - lengths of everything on the
+                layer 'Walls', grouped by type:
+                {"categories":["line-based"],"fields":["type","label","layer","length"],"filters":[{"field":"layer","op":"=","value":"Walls"}],"sort":[{"field":"type","dir":"asc","group":true}]}.
             name (string): Display name for the schedule.
             page (number): Page to place the table on (default: current page).
             schedule_id (string) [MCP: scheduleId]: Reuse an existing schedule
@@ -2166,6 +2299,54 @@ class ToolMethods:
         MCP tool ``app_place_schedule`` (changes state).
         """
         return self._call_tool("app_place_schedule", _pack({"config": config, "name": name, "page": page, "scheduleId": schedule_id, "templateId": template_id, "x": x, "y": y}))
+
+    def update_schedule(self, *, config: Optional[Dict[str, Any]] = None, name: Optional[str] = None, new_name: Optional[str] = None, schedule_id: Optional[str] = None) -> Any:
+        """Update quantity schedule.
+
+        Rename a quantities schedule (Staat) and/or change its config, without
+        placing a table. Target it by scheduleId or by name (app_get_takeoff
+        lists both). `config` is merged over the schedule's current config and
+        checked first, exactly as in app_place_schedule (see there for the keys
+        and an example); on an error nothing changes. Schedules are shared by
+        the whole app. Tables that were already placed are snapshots and keep
+        their contents: place the schedule again for an up-to-date table.
+
+        Args:
+            config (object): Config keys to replace: categories, fields,
+                filters, sort, itemize, format. See app_place_schedule.
+            name (string): The schedule to change, by its display name (when
+                scheduleId is not given).
+            new_name (string) [MCP: newName]: New display name.
+            schedule_id (string) [MCP: scheduleId]: The schedule to change, by
+                its id.
+
+        MCP tool ``app_update_schedule`` (modifies or discards state).
+        """
+        return self._call_tool("app_update_schedule", _pack({"config": config, "name": name, "newName": new_name, "scheduleId": schedule_id}))
+
+    def delete_schedule(self, *, name: Optional[str] = None, schedule_id: Optional[str] = None) -> Any:
+        """Delete quantity schedule.
+
+        Delete a quantities schedule (Staat) together with the tables that were
+        placed from it in the active document. Target it by scheduleId or by
+        name (app_get_takeoff lists both); a name that several schedules share
+        is refused with their ids. The tables and the schedule go in ONE undo
+        step: app_undo brings both back. Without placed tables the document does
+        not change and there is no undo step; the answer always carries the
+        removed definition (`schedule`) so it can be recreated. Schedules are
+        shared by the whole app, so the schedule disappears for every document;
+        tables placed from it in other open documents stay where they are
+        (counted in tablesInOtherDocuments).
+
+        Args:
+            name (string): The schedule to delete, by its display name (when
+                scheduleId is not given).
+            schedule_id (string) [MCP: scheduleId]: The schedule to delete, by
+                its id.
+
+        MCP tool ``app_delete_schedule`` (modifies or discards state).
+        """
+        return self._call_tool("app_delete_schedule", _pack({"name": name, "scheduleId": schedule_id}))
 
     def structural_layout(self, origin: Dict[str, Any], bays_x: Any, bays_y: Any, *, beams: Optional[Any] = None, columns: Optional[Any] = None, dry_run: Optional[bool] = None, floors: Optional[Any] = None, grid_bubble_mm: Optional[float] = None, grid_extension_mm: Optional[float] = None, label_style_x: Optional[Literal["letters", "numbers"]] = None, label_style_y: Optional[Literal["letters", "numbers"]] = None, labels_y_from_bottom: Optional[bool] = None, level_markers: Optional[bool] = None, page: Optional[float] = None, scale: Optional[str] = None, schedule: Optional[Any] = None, set_measure_scale: Optional[bool] = None, tags: Optional[bool] = None, text_height_mm: Optional[float] = None) -> Any:
         """Set out structural layout.

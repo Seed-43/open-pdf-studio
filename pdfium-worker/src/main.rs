@@ -6,8 +6,13 @@
 
 mod compare;
 mod mesh_bbox;
+mod page_text;
 mod protocol;
+mod raster_scan;
 mod render;
+// Gebruikt door de app-crate (via #[path]); hier voor de tests.
+#[allow(dead_code)]
+mod sharpen;
 mod shm;
 mod snap_geometry;
 mod thin_lines;
@@ -37,7 +42,7 @@ fn main() -> Result<()> {
         op: "ready".to_string(),
         shm_name: format!("pdfium-worker-{}-{}.shm", ns, slot),
         shm_size: shm::SHM_SIZE as u64,
-        caps: vec!["compare".to_string(), "snap_geometry".to_string()],
+        caps: vec!["compare".to_string(), "snap_geometry".to_string(), "page_text".to_string(), "raster_scan".to_string(), "region_annotations".to_string()],
     };
     writeln!(std::io::stdout(), "{}", serde_json::to_string(&ready)?)?;
     std::io::stdout().flush()?;
@@ -67,8 +72,8 @@ fn main() -> Result<()> {
         };
 
         match req {
-            Request::Render { id, path, page_index, scale, rotation, thin_lines } => {
-                let resp = match renderer.render(&path, page_index, scale, rotation, thin_lines) {
+            Request::Render { id, path, page_index, scale, rotation, thin_lines, forms } => {
+                let resp = match renderer.render_with_forms(&path, page_index, scale, rotation, thin_lines, forms) {
                     Ok(result) => {
                         match shm_region.write_bitmap(result.width, result.height, &result.rgba) {
                             Ok(bytes) => Response::RenderOk {
@@ -92,11 +97,11 @@ fn main() -> Result<()> {
             }
             Request::RenderRegion {
                 id, path, page_index, scale, rotation,
-                region_x_pt, region_y_pt, region_w_pt, region_h_pt, thin_lines,
+                region_x_pt, region_y_pt, region_w_pt, region_h_pt, thin_lines, annotations,
             } => {
                 let resp = match renderer.render_region(
                     &path, page_index, scale, rotation,
-                    region_x_pt, region_y_pt, region_w_pt, region_h_pt, thin_lines,
+                    region_x_pt, region_y_pt, region_w_pt, region_h_pt, thin_lines, annotations,
                 ) {
                     Ok(result) => {
                         match shm_region.write_bitmap(result.width, result.height, &result.rgba) {
@@ -127,6 +132,31 @@ fn main() -> Result<()> {
             Request::SnapGeometry { id, path, page_index, viewport, offset } => {
                 let resp = snap_chunk(&mut renderer, &mut shm_region, &mut snap_bewaard, id, path, page_index, viewport, offset);
                 writeln!(stdout, "{}", serde_json::to_string(&resp)?)?;
+                stdout.flush()?;
+            }
+            Request::PageText { id, path, first, count, expect_len, budget_ms } => {
+                let t0 = std::time::Instant::now();
+                let resp = match renderer.page_text(&path, first, count, expect_len, budget_ms) {
+                    Ok((bytes, pages, page_count)) => match shm_region.write_payload(&bytes) {
+                        Ok(n) => Response::TextOk {
+                            id, ok: true, op: "page_text".to_string(), pages, page_count, shm_bytes: n,
+                            ms: t0.elapsed().as_secs_f64() * 1000.0,
+                        },
+                        Err(e) => Response::RenderErr { id, ok: false, error: format!("SHM write: {}", e) },
+                    },
+                    Err(e) => Response::RenderErr { id, ok: false, error: format!("{:#}", e) },
+                };
+                writeln!(stdout, "{}", serde_json::to_string(&resp)?)?;
+                stdout.flush()?;
+            }
+            Request::SymbolScan(req) => {
+                let line = raster_scan::response_line(req.id, "symbol_scan", raster_scan::symbol_scan(&mut renderer, &req));
+                writeln!(stdout, "{}", line)?;
+                stdout.flush()?;
+            }
+            Request::FormShapes(req) => {
+                let line = raster_scan::response_line(req.id, "form_shapes", raster_scan::form_shapes(&mut renderer, &req));
+                writeln!(stdout, "{}", line)?;
                 stdout.flush()?;
             }
             Request::Trim => {

@@ -152,6 +152,8 @@
     "iconTag": "Label"
   },
   "stylePresets": {
+    "stylePainter": "Stijlkwast",
+    "stylePainterHint": "Beweeg over annotaties om de gekopieerde stijl toe te passen. Esc of rechtsklikken stopt de stijlkwast.",
     "label": "Lijnstijl",
     "applyPlaceholder": "Stijl toepassen…",
     "noPresets": "Geen opgeslagen stijlen",
@@ -237,6 +239,7 @@
     "title": "Titel",
     "author": "Auteur",
     "subject": "Onderwerp",
+    "keywords": "Trefwoorden",
     "creator": "Maker",
     "producer": "Producent",
     "pdfVersion": "PDF-versie",
@@ -423,6 +426,7 @@
     "portfolio": "PDF-portfolio",
     "recognizeForm": "Formuliervelden herkennen",
     "toolSets": "Werkkist",
+    "stamps": "Stempels",
     "layersSetDefault": "Als standaard instellen",
     "layersSetDefaultTitle": "De huidige zichtbaarheid van de lagen bewaren als standaardstand van het document. Die wordt bij de volgende keer opslaan in het bestand geschreven.",
     "layersDefaultPending": "Wordt bij opslaan de standaard",
@@ -446,7 +450,9 @@
     "measureTitle": "Werkelijke lengte",
     "measureQuestion": "Wat is de werkelijke lengte van deze afstand?",
     "measuredOnPaper": "Gemeten op papier",
-    "computedScale": "Berekende schaal"
+    "computedScale": "Berekende schaal",
+    "width": "Breedte ({{unit}})",
+    "height": "Hoogte ({{unit}})"
   },
   "measurement": {
     "title": "Meting",
@@ -456,6 +462,9 @@
     "scaleAuto": "Documentschaal",
     "scaleTooltip": "Overschrijf de schaal voor deze annotatie (eenheden per punt). Laat leeg om de document-/gebiedsschaal te gebruiken.",
     "unit": "Eenheid",
+    "areaUnit": "Oppervlakte-eenheid",
+    "areaUnitAuto": "Volgt de schaal",
+    "areaUnitTooltip": "Eenheid waarin de oppervlakte wordt getoond, bijvoorbeeld acres of hectares. Lengtes en zijdematen houden de eenheid van de schaal.",
     "precision": "Precisie (decimalen)",
     "dimType": "Type",
     "dimTypeCustom": "Aangepast",
@@ -477,7 +486,9 @@
     "depthNone": "Geen",
     "depthTooltip": "Wandhoogte, vloerdikte enz., in de eenheid van de meting. Lengte × diepte geeft een oppervlak, vlak × diepte een inhoud.",
     "surface": "Oppervlak",
-    "volume": "Inhoud"
+    "volume": "Inhoud",
+    "noScaleHint": "Dit document heeft nog geen schaal: de waarde is niet de werkelijke maat.",
+    "noScaleCalibrate": "Schaal instellen (Kalibreren)…"
   },
   "measurements": {
     "scale": "Schaal",
@@ -594,7 +605,103 @@
   "wall": {
     "joinAtStart": "Join toestaan aan begin",
     "joinAtEnd": "Join toestaan aan eind",
-    "joinHint": "Uit: dit uiteinde van de wand wordt nooit verstekt, als T aangesloten of afgekapt tegen een andere wand; het houdt een stompe kap waar het getekend is."
+    "joinHint": "Uit: dit uiteinde van de wand wordt nooit verstekt, als T aangesloten of afgekapt tegen een andere wand; het houdt een stompe kap waar het getekend is.",
+    "title": "Wand",
+    "thickness": "Dikte (mm)",
+    "material": "Materiaal",
+    "insulationMaterial": "Isolatiemateriaal",
+    "materials": {
+      "nen47-metselwerk-baksteen": "Metselwerk",
+      "nen47-metselwerk-kunststeen": "Kalkzandsteen",
+      "nen47-beton-prefab": "Prefab beton",
+      "nen47-beton-gewapend": "Beton (gewapend)",
+      "isolatie": "Isolatie",
+      "none": "Geen arcering"
+    },
+    "insulation": {
+      "steenwol": "Steenwol",
+      "glaswol": "Glaswol"
+    }
+  },
+  "betonbalk": {
+    "title": "Betonbalk",
+    "profile": "Profiel (b×h)",
+    "custom": "Aangepast…",
+    "width": "Breedte (mm)",
+    "height": "Hoogte (mm)",
+    "lineStyle": "Lijnstijl",
+    "lineSolid": "Doorgetrokken",
+    "lineDashed": "Gestippeld (boven aanzichtvlak)",
+    "showCentreline": "Hartlijn tonen",
+    "showTag": "Tag tonen",
+    "tagText": "Tagtekst"
+  },
+  "systeemraster": {
+    "title": "Systeem",
+    "systemType": "Systeemtype",
+    "manageTypes": "Typen beheren…",
+    "stripWidthType": "Strookbreedte (mm) — type",
+    "cellXType": "Celmaat X (mm) — type",
+    "cellYType": "Celmaat Y (mm) — type",
+    "tileWidth": "Plaatbreedte (mm)",
+    "tileHeight": "Plaathoogte (mm)",
+    "unconfirmed": "onbevestigd",
+    "addOpening": "Sparing toevoegen",
+    "edgeProfile": "Randprofiel",
+    "edgeProfileType": "Randprofiel — type",
+    "edgeProfileSegment": "Randprofiel (dit segment)",
+    "edgeFromType": "(van type: {{value}})",
+    "edge": {
+      "geen": "Geen",
+      "hoeklijn": "Hoeklijn",
+      "schaduwvoeg": "Schaduwvoeg"
+    },
+    "gridAngle": "Rasterhoek (°)",
+    "centreGrid": "Centreer raster",
+    "equalizeX": "Equalize X (randstukken links = rechts)",
+    "equalizeY": "Equalize Y (randstukken boven = onder)",
+    "edgeCondition": "Randconditie",
+    "edgeShowCut": "Gesneden platen tonen",
+    "edgeEnforceMin": "Minimale randmaat afdwingen",
+    "minEdge": "Minimale randmaat (mm)",
+    "partPanel": "Onderdeel: paneel ({{ix}},{{iy}})",
+    "partEdge": "Onderdeel: randsegment {{n}}",
+    "partStrip": "Onderdeel: strook #{{n}}",
+    "partOpening": "Onderdeel: sparing",
+    "partLine": "Onderdeel: rasterlijn {{direction}} #{{n}}",
+    "vertical": "verticaal",
+    "horizontal": "horizontaal",
+    "panelType": "Paneeltype",
+    "componentOption": "Component: {{name}}",
+    "otherComponent": "Ander component…",
+    "size": "Afmeting",
+    "deleteToTile": "(Delete = terug naar tegel)",
+    "length": "Lengte",
+    "strip": "Strook",
+    "stripWidth": "Breedte: {{mm}} mm",
+    "stripFitting": "(passtrook)",
+    "stripLength": "Lengte: {{mm}} mm",
+    "stripPosition": "Positie: {{mm}} mm vanaf de rand",
+    "openingSize": "Afmeting sparing (mm)",
+    "widthLetter": "B",
+    "heightLetter": "H",
+    "openingPosition": "Positie (mm, t.o.v. linksboven)",
+    "regime": "Regime",
+    "regimeSmall": "Klein (gewoon gat)",
+    "regimeTrimmer": "Raveelijzer",
+    "regimeHeavy": "Verzwaarde randlijn",
+    "deleteRemovesOpening": "Delete verwijdert de sparing",
+    "gridLine": "Rasterlijn",
+    "lineDirection": "Richting: {{value}}",
+    "lineIndex": "Index: {{n}}",
+    "linePosition": "Positie: {{mm}} mm vanaf de oorsprong",
+    "edgePieces": "Randstukken",
+    "edgeUnconfirmed": "onbevestigd (het type mist een maat)",
+    "edgeLeft": "Links: {{value}}",
+    "edgeRight": "Rechts: {{value}}",
+    "edgeTop": "Boven: {{value}}",
+    "edgeBottom": "Onder: {{value}}",
+    "fullTile": "— (volle plaat)"
   },
   "tekeninstellingen": {
     "title": "Tekeninstellingen",
@@ -707,6 +814,7 @@
       "height": "Hoogte",
       "location": "Locatie",
       "locationSource": "Locatiebron",
+      "layer": "Laag",
       "rebarMark": "Staafnummer",
       "rebarDiameter": "Ø",
       "rebarShape": "Buigvorm",
@@ -976,10 +1084,22 @@
     "total": "In deze groep",
     "pieces": "{{count}} st.",
     "color": "Groepskleur",
-    "name": "Groepsnaam"
+    "name": "Groepsnaam",
+    "size": "Grootte markering"
   },
   "sectionOrder": {
     "reset": "Sectievolgorde herstellen",
     "dragHint": "Klik om in of uit te klappen. Sleep om de sectie te verplaatsen (of Alt+pijl omhoog/omlaag)."
+  },
+  "linePatterns": {
+    "fence-circle": "Hekwerk (cirkel)",
+    "fence-square": "Hekwerk (vierkant)",
+    "gas": "Gas",
+    "hot-water": "Warm water",
+    "zigzag": "Zigzag",
+    "insulation": "Isolatie",
+    "double": "Dubbel",
+    "tracks": "Spoor",
+    "road": "Weg"
   }
 }

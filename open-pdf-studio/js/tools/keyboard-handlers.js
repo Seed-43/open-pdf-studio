@@ -2,6 +2,7 @@ import { state, getActiveDocument, selectAllOnPage, clearSelection } from '../co
 import { isVerwijderToets } from './verwijder-toets.js';
 import { undo, redo, recordAdd, recordModify, recordBulkModify, recordClearPage } from '../core/undo-manager.js';
 import { setTool } from './manager.js';
+import { startStylePainter } from './tools/style-painter-tool.js';
 import { heeftGekozenAfbeelding, wisAfbeeldingSelectie, deleteSelectedEmbeddedImage } from './tools/remove-image-tool.js';
 import { showPreferencesDialog, setAsDefaultStyle } from '../core/preferences.js';
 import { getAnnotationType } from '../plugins/annotation-type-registry.js';
@@ -21,7 +22,7 @@ import { startNewCount } from '../solid/stores/countStore.js';
 import { savePDF, savePDFAs } from '../pdf/saver.js';
 import { toggleAnnotationsListPanel } from '../ui/panels/annotations-list.js';
 import { toggleLeftPanel } from '../ui/panels/left-panel.js';
-import { switchRibbonTab as switchToTab } from '../bridge.js';
+import { switchRibbonTab as switchToTab, copyStyleFromSelection, pasteStyleToSelection } from '../bridge.js';
 import { openFindBar, closeFindBar, onFindNext } from '../search/find-bar.js';
 import { closeActiveTab, wisselTabMetSneltoets } from '../ui/chrome/tabs.js';
 import { isTextEntryTarget, tabSneltoetsRichting, maakTabSneltoetsHandler, maakTabWisselaar } from '../ui/chrome/tab-sneltoets.js';
@@ -80,6 +81,24 @@ function wisselObjectSnap() {
 
 // Een ingebouwde opdracht uitvoeren voor een zelf gekozen toets.
 async function voerIngebouwdeOpdrachtUit(id, e) {
+  if (['edit.copyStyle', 'edit.pasteStyle', 'edit.stylePainter', 'edit.setDefaultStyle'].includes(id)) {
+    const doc = getActiveDocument();
+    if (!doc?.pdfDoc || modaalOpen() || isTextEntryTarget(e?.target)
+        || state.isEditingText || state.pdfTextEditState) return;
+    const selected = doc.selectedAnnotations?.[0] || doc.selectedAnnotation;
+    if (id === 'edit.stylePainter') {
+      if (selected && !isPdfAReadOnly()) {
+        startStylePainter();
+      }
+    } else if (id === 'edit.copyStyle') {
+      if (selected) copyStyleFromSelection();
+    } else if (id === 'edit.pasteStyle') {
+      if (!isPdfAReadOnly()) pasteStyleToSelection();
+    } else if (selected && !selected.locked) {
+      setAsDefaultStyle(selected);
+    }
+    return;
+  }
   if (id === 'search.find') { openFindBar(); return; }
   if (id === 'search.findNext') {
     if (state.search.isOpen) onFindNext();
@@ -89,6 +108,11 @@ async function voerIngebouwdeOpdrachtUit(id, e) {
   if (id === 'drafting.objectSnap') { wisselObjectSnap(); return; }
   // Ctrl+P staat in main.js (vóór de afdrukdialoog van de WebView), F2 in proofreading-mode.js.
   if (id === 'file.print') { showPrintDialog(); return; }
+  // Alle tabbladen sluiten (#1156): geen standaardtoets; niet achter een open venster.
+  if (id === 'file.closeAll') {
+    if (!modaalOpen()) import('../ui/chrome/tabs-sluiten.js').then(m => m.sluitAlleTabs()).catch((err) => console.warn('[tabs] alles sluiten mislukt:', err));
+    return;
+  }
   if (id === 'review.proofreading') { toggleProofreading(); return; }
   // Gesplitste weergave (#858); Groter/Kleiner hebben geen standaardtoets.
   if (isSplitOpdracht(id)) {
@@ -958,6 +982,12 @@ async function voerStandaardToetsUit(e) {
     showDocPropertiesDialog();
   } else if (ctrl && shortcutKey === 'l') {
     if (!aan(e, 'view.fullscreen', 'Ctrl+L')) return;
+    e.preventDefault();
+    toggleFullscreen();
+  } else if (e.altKey && !ctrl && !shift && e.key === 'Enter') {
+    // Tweede toets voor volledig scherm (#1137): een browser houdt Ctrl+L
+    // zelf (de adresbalk), dus in de webversie komt die toets nooit aan.
+    if (!aan(e, 'view.fullscreen', 'Alt+Enter')) return;
     e.preventDefault();
     toggleFullscreen();
   }

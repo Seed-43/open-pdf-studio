@@ -17,6 +17,7 @@
   "dontShowAgain": "אל תציג זאת שוב",
   "none": "ללא",
   "mixed": "מעורב",
+  "dragToChange": "Drag to change",
   "export": "ייצוא",
   "import": "ייבוא",
   "print": "הדפסה",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "הטקסט לא שונה: אין גופן זמין שמכיל את התווים האלה, ולכן אי אפשר לשמור אותם: {{chars}}",
   "textEditMissingGlyphsLater": "אין גופן זמין שמכיל את התווים האלה, ולכן אי אפשר לשמור אותם: {{chars}}. שנה את הטקסט הזה; עד אז אי אפשר לשמור את ה-PDF.",
   "textEditMissingGlyphsSave": "ה-PDF לא נשמר: טקסט ערוך מכיל תווים שאין באף גופן זמין: {{chars}}. שנה את הטקסט ושמור שוב.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "יצירת המסמך נכשלה: {{error}}",
   "failedToReplacePage": "החלפת העמוד נכשלה: {{error}}",
   "failedToMergeFile": "המיזוג נכשל: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "טווח עמודים לא חוקי. אנא הזן מספרי עמודים תקינים.",
   "appName": "Open PDF Studio",
   "noDocuments": "לא נבחר PDF",
@@ -259,6 +264,8 @@
     "openInSplitView": "פתיחה בתצוגה מפוצלת",
     "openInNewWindow": "פתיחה בחלון חדש",
     "closeTab": "סגירת לשונית",
+    "closeOtherTabs": "סגירת הלשוניות האחרות",
+    "closeAllTabs": "סגירת כל הלשוניות",
     "nextTab": "הכרטיסייה הבאה",
     "previousTab": "הכרטיסייה הקודמת",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

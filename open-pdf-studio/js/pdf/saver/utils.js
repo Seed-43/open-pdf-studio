@@ -6,6 +6,7 @@ import { blendPdfNaam } from '../../annotations/blend-modes.js';
 import { hatchFillOps, dashArrayForStyle } from './appearance-vectors.js';
 import { eigenVulDekking } from '../../annotations/vul-dekking.js';
 import { STANDAARD_FONTS, tekstvakFontSoort } from './tekstvak-fontnaam.js';
+import { randBinnenRect } from '../vorm-rand-inzet.js';
 
 /** Heeft de vorm een arcering uit het eigenschappenpaneel (#621)? */
 function heeftArcering(ann) {
@@ -188,7 +189,7 @@ export function tekstvakFontDict(context, naam) {
 
 // Ensure AcroForm Default Resources contain fonts used by FreeText annotations
 // so DA strings can reference them (e.g. /Helv, /Courier, /SegoeUI)
-export function ensureAcroFormFonts(pdfDoc, context, usedFonts) {
+export function ensureAcroFormFonts(pdfDoc, context, usedFonts, embeddedFonts = new Map()) {
   const catalog = context.lookup(context.trailerInfo.Root);
   if (!catalog) return;
 
@@ -260,6 +261,8 @@ export function ensureAcroFormFonts(pdfDoc, context, usedFonts) {
       }
     }
   }
+  // DA resources use the embedded face too, not a bare non-standard name.
+  for (const [name, ref] of embeddedFonts) fontDict.set(PDFName.of(name), ref);
 }
 
 // Strip PDF/A conformance from XMP metadata so the saved file
@@ -567,6 +570,13 @@ export function generateAppearanceStream(context, ann, convertY) {
     }
 
     if (!streamContent || !bbox) return null;
+
+    // De rand valt binnen /Rect (pdf/vorm-rand-inzet.js): de BBox groeit even
+    // ver mee, anders knipt een andere lezer de buitenste helft van de rand af.
+    if (randBinnenRect(ann)) {
+      const half = (randSleutelZonderRand(ann) ? 0 : (ann.lineWidth ?? 2)) / 2;
+      if (half > 0) bbox = [bbox[0] - half, bbox[1] - half, bbox[2] + half, bbox[3] + half];
+    }
 
     const streamDict = {
       Type: 'XObject',

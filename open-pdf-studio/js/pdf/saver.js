@@ -1,3 +1,5 @@
+import { buildGeometricLineAP } from './saver/appearance-vectors.js';
+import { hasPageRotations, rotationRenderCopy } from './saver/rotation-render-copy.js';
 import { isShxTextDictionary } from './shx-text.js';
 import { state, getActiveDocument } from '../core/state.js';
 import { $RAW } from 'solid-js/store';
@@ -16,13 +18,17 @@ import { bestandsnaamUitPad } from '../core/bestandsnaam.js';
 import { getCachedPdfBytes, setCachedPdfBytes, clearCachedPdfBytes, rememberPreviousPdfBytes, hidePdfABar } from './loader.js';
 import { PDFDocument, PDFString, PDFHexString, PDFName, PDFArray, PDFDict, PDFStream, degrees,
   PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList } from 'pdf-lib';
+import { embedPngSnel } from './embed-png-rust.js';
 import { insluitBytes } from '../annotations/afbeelding-bron.js';
+import { bytesUitBase64 } from '../annotations/afbeelding-bron.js';
 import { kopNaarLE, koppenSleutel, koppenVan, calloutKoppenNaarBestand } from './lijnkoppen.js';
 import { bouwKnipselAppearance, tekenKnipselInPagina, alInBasis, markeerGebakken, ruimKnipselRestenOp, CATALOGUS_SLEUTEL as KNIPSEL_CATALOGUS } from './saver/vector-snippet.js';
 import { ruimOngebruikteObjectenOpMetPauzes } from './saver/objecten-opruimen.js';
 import { maakOpslagAnnulering, isOpslagGeannuleerd, GEEN_ANNULERING } from './saver/opslag-annuleren.js';
 import { bereidIncrementeelVoor, bouwIncrementeleUpdate, vereistVolledigeHerschrijving, herstelOngewijzigdeOutline } from './saver/incrementeel.js';
+import { schrijfDocumentgegevens } from './saver/documentgegevens-opslaan.js';
 import { schrijfHatchMeta } from './saver/hatch-meta.js';
+import { randBinnenRect, rectRondHartlijn } from './vorm-rand-inzet.js';
 import { schrijfWandJoinMeta } from './saver/wand-join-meta.js';
 import { schrijfPlattegrondMeta } from './saver/plattegrond-meta.js';
 import { schrijfSchalenInPdf } from './schaal-in-pdf.js';
@@ -56,9 +62,10 @@ import { opslaanNaarOpslaanAls } from './bestand-openen.js';
 import { hexToRgb, buildBorderStyle, computeAnnotFlags, mapFontToPdfName,
   ensureAcroFormFonts, stripPdfAMetadata, generateAppearanceStream, zetDoorzichtigheidInAp, tekstvakFontDict, boogHoekenNaRotatie,
   randSleutelZonderRand, markeerZonderRand, onzichtbaarVlak, vlakRect, metVulGs, streepOperator } from './saver/utils.js';
-import { eigenVulDekking } from '../annotations/vul-dekking.js';
+import { eigenVulDekking, normaliseerVulkleur } from '../annotations/vul-dekking.js';
 import { saveTextEditsToPages } from './saver/text-edits.js';
 import { isOntbrekendeGlyfenFout, tekensVoorMelding } from '../text/glyf-dekking.js';
+import { tekstOngewijzigd, werkVeldWeergavenBij } from './saver/veld-lettertype.js';
 import { hostFoutMelding } from '../core/host-brug.js';
 import { runsToText, dsMargeUitInzet, verticaleVerschuiving } from '../annotations/rendering/textbox-layout.js';
 import { saveWatermarksToPages } from './saver/watermarks.js';
@@ -88,8 +95,12 @@ import { buildFilledAreaAP, buildMeasureAreaAP, buildPolylineMeasureAP,
   buildStavenreeksAP, buildBetonbalkAP, buildSysteemrasterAP, buildLineAP, calloutLeiderOps, buildPolylineAP, polylijnOmhullende, lijnOmhullende, buildLeiderAP, leiderOmhullende, apLijndikte,
   cloudRectOutlinePts, cloudPolyOutlinePts, hatchFillOps } from './saver/appearance-vectors.js';
 import { veelhoekGrondvorm } from './saver/veelhoek-grondvorm.js';
+import { krommenNaarPdf, VERTICES_TOLERANTIE } from './curve-pdf.js';
+import { flattenPath } from '../annotations/curve-path.js';
+import { heeftKrommen, padOpScherm, padOngedraaid } from '../annotations/curve-shape.js';
 import { draaiPunt, draaiMidden, draaiCm } from './saver/vorm-draaiing.js';
-import { schrijfAlgemeneSleutels, antwoordAnnotaties, schrijfKoppelingen } from './saver/annotatie-algemeen.js';
+import { pdfDatum, schrijfAlgemeneSleutels, antwoordAnnotaties, schrijfKoppelingen } from './saver/annotatie-algemeen.js';
+import { statusLijst } from '../review/status-sets.js';
 import { schrijfRuweSleutels } from './saver/ruwe-sleutels.js';
 import {
   planBronnen, zuivereVerschuiving, samenvoegen, bronNaOpslaan, veldVingerafdrukken, bewaarBronSleutels, houdSoort,
@@ -244,7 +255,7 @@ function weigerOpslaanBeveiligd(doc) {
  * document uit nieuwe bytes herlaadt (samenvoegen): die waarden staan anders
  * alleen in het pdf.js-document dat daarbij weggaat.
  */
-function schrijfFormulierWaarden(pdfDocLib, activeDoc) {
+function schrijfFormulierWaarden(pdfDocLib, activeDoc, { weigerOntbrekend = false } = {}) {
   const storage = getAnnotationStorage(activeDoc);
   const fieldNameMap = getAnnotIdToFieldName(activeDoc);
   let gezet = 0;
@@ -258,7 +269,9 @@ function schrijfFormulierWaarden(pdfDocLib, activeDoc) {
           const field = form.getField(fieldName);
           gezet += 1;
           if (field instanceof PDFTextField) {
-            field.setText(storedValue.value != null ? String(storedValue.value) : '');
+            // Een ongewijzigde waarde houdt zijn bestaande weergave (#1154).
+            const tekst = storedValue.value != null ? String(storedValue.value) : '';
+            if (!tekstOngewijzigd(field, tekst)) field.setText(tekst);
           } else if (field instanceof PDFCheckBox) {
             storedValue.value ? field.check() : field.uncheck();
           } else if (field instanceof PDFDropdown) {
@@ -279,11 +292,14 @@ function schrijfFormulierWaarden(pdfDocLib, activeDoc) {
       console.warn('Failed to persist form field values:', formErr);
     }
   }
+  // De nieuwe weergaven in het lettertype van het veld zelf (#1154); wat
+  // daarna nog een weergave nodig heeft, maakt pdf-lib bij het opslaan.
+  if (gezet > 0) werkVeldWeergavenBij(pdfDocLib, { weigerOntbrekend });
   return gezet;
 }
 
 export async function savePDF(saveAsPath = null, opties = {}, activeDoc = getActiveDocument()) {
-  if (!activeDoc?.pdfDoc || !state.documents.includes(activeDoc)) return false;
+  if (!activeDoc?.pdfDoc || !state.documents.includes(activeDoc) || activeDoc._centralReviewOpening) return false;
   // Beveiligd en de beveiliging is niet terug te schrijven: nooit opslaan
   // (ook niet als kopie), zodat het origineel beveiligd blijft. Met een
   // beveiligingssessie schrijft opslaan dezelfde beveiliging terug (#378).
@@ -436,6 +452,7 @@ const MOMENTOPNAME_OBJECTEN_PER_TIK = 500;
 async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, momentopname = false, annulering: eigenAnnulering = null } = {}) {
   const currentPath = activeDoc?.filePath;
   const sourcePdf = activeDoc?.pdfDoc;
+  const appliedRotations = {};
   const stillCurrent = () => state.documents.includes(activeDoc)
     && activeDoc.pdfDoc === sourcePdf && activeDoc.filePath === currentPath;
   // The structure edits (tags panel, #384) this save writes. The panel puts a
@@ -521,7 +538,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
     const context = pdfDocLib.context;
 
     // Persist interactive form field values from AnnotationStorage
-    schrijfFormulierWaarden(pdfDocLib, activeDoc);
+    schrijfFormulierWaarden(pdfDocLib, activeDoc, { weigerOntbrekend: true });
 
     // Ensure AcroForm DR (Default Resources) has fonts for FreeText annotations.
     // PDF viewers resolve font names in DA strings through these resources.
@@ -534,10 +551,13 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
     if (ftAnnotations.length > 0) {
       // Collect all font names actually used
       const usedFonts = new Set();
+      const embeddedFonts = new Map();
       for (const ann of ftAnnotations) {
-        usedFonts.add(mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic));
+        const embedded = await systeemFonts.voor(ann.fontFamily, !!ann.fontBold, !!ann.fontItalic);
+        if (embedded) embeddedFonts.set(embedded.naam, embedded.font.ref);
+        else usedFonts.add(mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic));
       }
-      ensureAcroFormFonts(pdfDocLib, context, usedFonts);
+      ensureAcroFormFonts(pdfDocLib, context, usedFonts, embeddedFonts);
     }
 
     // Annotatielagen (#468): per laag een OCG in /OCProperties, zodat de lagen
@@ -582,6 +602,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
       // Apply page rotation if set (combine with existing PDF rotation)
       const appRotation = (activeDoc.pageRotations?.[pageNum] || 0);
+      appliedRotations[pageNum] = appRotation;
       if (appRotation) {
         const existingDeg = page.getRotation().angle;
         page.setRotation(degrees(existingDeg + appRotation));
@@ -745,7 +766,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
         // returns the annotation unchanged (non-rotated pages untouched).
         // Het vak van een typemachine-tekst eerst op zijn regels (in de
         // weergave, vóór het omrekenen); al het andere blijft hetzelfde object.
-        const annVak = typemachineVoorOpslag(annRaw);
+        const annVak = normaliseerVulkleur(typemachineVoorOpslag(annRaw));
         const ann = pageRot ? remapAnnotationForRotatedPage(annVak, pageRot, cropBox.width, cropBox.height) : annVak;
         const colorArr = hexToColorArray(ann.color || '#000000');
         // Een wipeout-masker tekent de app altijd dekkend; zijn doorzichtigheid
@@ -758,6 +779,14 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
         // OPS_StampName elders in deze saver.
         const fillOpacity = ann.fillOpacity;
         const borderWidth = ann.lineWidth ?? 2;
+        const geometricAP = buildGeometricLineAP({
+          annotation: annVak, lineWidth: apLijndikte(borderWidth, { heeftVulling: false }),
+          strokeColorHex: ann.strokeColor || ann.color,
+          toPdf: p => {
+            const q = pageRot ? _rotVisualMapper(pageRot, cropBox.width, cropBox.height)(p.x, p.y) : p;
+            return { x: convertX(q.x), y: convertY(q.y) };
+          },
+        });
 
         let annotDict;
         // Een origineel dat ongewijzigd blijft staan in plaats van een nieuwe dict.
@@ -855,11 +884,18 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
             annDictObj.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            // De rand binnen /Rect, met /RD (pdf/vorm-rand-inzet.js). Zonder
+            // rand wordt /W straks 0 (markeerZonderRand), dus dan geen inzet.
+            if (randBinnenRect(ann)) {
+              const binnen = rectRondHartlijn([bx1, by1, bx2, by2], randSleutelZonderRand(ann) ? 0 : borderWidth);
+              annDictObj.Rect = binnen.rect;
+              annDictObj.RD = binnen.rd;
+            }
 
             // Add interior color (fill) if specified
             if (hasFill(ann.fillColor)) {
@@ -952,7 +988,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.srcLabel || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('vectorSnippet'),
               OPS_SnippetKey: pdfTextString(String(ann.snippetKey)),
@@ -1003,11 +1039,17 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
             annDictObj.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            // De rand binnen /Rect, met /RD: zie de rechthoek hierboven.
+            if (randBinnenRect(ann)) {
+              const binnen = rectRondHartlijn([ccx1, ccy1, ccx2, ccy2], randSleutelZonderRand(ann) ? 0 : borderWidth);
+              annDictObj.Rect = binnen.rect;
+              annDictObj.RD = binnen.rd;
+            }
 
             if (hasFill(ann.fillColor)) {
               annDictObj.IC = hexToColorArray(ann.fillColor);
@@ -1049,18 +1091,19 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const lineDict = {
               Type: 'Annot',
               Subtype: 'Line',
-              Rect: [rectX1, rectY1, rectX2, rectY2],
+              Rect: geometricAP?.rect || [rectX1, rectY1, rectX2, rectY2],
               L: [x1, y1, x2, y2],
               C: strokeColorArr,
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
             // Border style
             lineDict.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            if (geometricAP) lineDict.OPS_LinePattern = PDFString.of(ann.borderStyle);
 
             // Arrow line endings (LE)
             if (ann.type === 'arrow') {
@@ -1081,7 +1124,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
             annotDict = context.obj(lineDict);
             // Other viewers do not draw a /Line from /L and /LE themselves.
-            attachVectorAP(context, annotDict, buildLineAP({
+            attachVectorAP(context, annotDict, geometricAP || buildLineAP({
               startX: ann.startX, startY: ann.startY, endX: ann.endX, endY: ann.endY,
               X: convertX, Y: convertY, strokeColorHex: ann.strokeColor || ann.color,
               fillColorHex: isArrow ? (ann.fillColor || ann.strokeColor || ann.color) : null,
@@ -1125,7 +1168,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
@@ -1181,7 +1224,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('arc'),
               OPS_CenterX: ann.centerX,
@@ -1227,7 +1270,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('spline'),
               OPS_Points: context.obj(opsPointsArr),
@@ -1285,7 +1328,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               ...(koppenSleutel(ann.startHead, ann.endHead || 'open') ? { OPS_LineHeads: pdfTextString(koppenSleutel(ann.startHead, ann.endHead || 'open')) } : {}),
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('splineArrow'),
               OPS_Points: context.obj(saOpsPoints),
@@ -1311,8 +1354,18 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // PolyLine annotation
             if (!ann.points || ann.points.length < 2) continue;
 
-            const vertices = [];
+            let vertices = [];
             for (const pt of ann.points) vertices.push(convertX(pt.x), convertY(pt.y));
+            // Krommen (#1169): /Vertices wordt het vlakgemaakte pad, de
+            // appearance tekent de echte krommen en de eigen sleutels houden
+            // ze bewerkbaar (pdf/curve-pdf.js). Het pad komt uit `annVak` (de
+            // getoonde pagina) en elk punt, ook een stuurpunt, gaat daarna
+            // naar de ongedraaide pagina.
+            const plPad = heeftKrommen(annVak) ? padOpScherm(annVak) : null;
+            const plNaarPagina = pageRot ? _rotVisualMapper(pageRot, cropBox.width, cropBox.height) : (x, y) => ({ x, y });
+            const plKrommen = plPad ? krommenNaarPdf(plPad,
+              (p) => { const q = plNaarPagina(p.x, p.y); return [convertX(q.x), convertY(q.y)]; }) : null;
+            if (plKrommen) vertices = plKrommen.vertices;
 
             const strokeColorArr = ann.strokeColor ? hexToColorArray(ann.strokeColor) : colorArr;
 
@@ -1320,22 +1373,28 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               Type: 'Annot',
               Subtype: 'PolyLine',
               // Met de verstekpunten van scherpe hoeken: de appearance wordt op de Rect geknipt.
-              Rect: polylijnOmhullende(vertices, apLijndikte(borderWidth, { heeftVulling: false })),
+              Rect: geometricAP?.rect || polylijnOmhullende(vertices, apLijndikte(borderWidth, { heeftVulling: false })),
               Vertices: vertices,
               C: strokeColorArr,
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
             polylineDict.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            if (geometricAP) polylineDict.OPS_LinePattern = PDFString.of(ann.borderStyle);
+            if (plKrommen) {
+              polylineDict.OPS_CurveNodes = plKrommen.nodes;
+              polylineDict.OPS_Curves = plKrommen.curves;
+            }
 
             annotDict = context.obj(polylineDict);
-            attachVectorAP(context, annotDict, buildPolylineAP({
+            attachVectorAP(context, annotDict, geometricAP || buildPolylineAP({
               points: ann.points, X: convertX, Y: convertY,
               strokeColorHex: ann.strokeColor || ann.color, lineWidth: apLijndikte(borderWidth, { heeftVulling: false }), borderStyle: ann.borderStyle,
+              padOps: plKrommen ? plKrommen.padOps : undefined,
             }), polylineDict.Rect);
             break;
           }
@@ -1373,6 +1432,21 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               polyMinX = Math.min(polyMinX, px); polyMaxX = Math.max(polyMaxX, px);
               polyMinY = Math.min(polyMinY, py); polyMaxY = Math.max(polyMaxY, py);
             }
+            // Veelhoek met krommen (#1169): het pad zoals het scherm het
+            // toont (vak, spiegeling en draaiing verwerkt) naar het bestand.
+            // /Vertices wordt het vlakgemaakte pad; de knopen en stuurpunten
+            // gaan in eigen sleutels (pdf/curve-pdf.js).
+            const pgKrommen = ann.type === 'polygon' && heeftKrommen(annVak) ? krommenNaarPdf(
+              padOpScherm(annVak),
+              (p) => { const q = naarPagina(p.x, p.y); return [convertX(q.x), convertY(q.y)]; }) : null;
+            if (pgKrommen) {
+              polyVertices = pgKrommen.vertices;
+              polyMinX = Infinity; polyMinY = Infinity; polyMaxX = -Infinity; polyMaxY = -Infinity;
+              for (let vi = 0; vi < polyVertices.length; vi += 2) {
+                polyMinX = Math.min(polyMinX, polyVertices[vi]); polyMaxX = Math.max(polyMaxX, polyVertices[vi]);
+                polyMinY = Math.min(polyMinY, polyVertices[vi + 1]); polyMaxY = Math.max(polyMaxY, polyVertices[vi + 1]);
+              }
+            }
 
             const polyStrokeColor = ann.strokeColor ? hexToColorArray(ann.strokeColor) : colorArr;
 
@@ -1385,7 +1459,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
@@ -1402,6 +1476,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               polygonDict.OPS_Subtype = PDFString.of('cloudPolyline');
             }
             if (polyRotatie) polygonDict.OPS_Rotation = polyRotatie;
+            if (pgKrommen) {
+              polygonDict.OPS_CurveNodes = pgKrommen.nodes;
+              polygonDict.OPS_Curves = pgKrommen.curves;
+            }
 
             annotDict = context.obj(polygonDict);
             // Arcering (#621): de sleutels voor de rondgang; de appearance
@@ -1446,10 +1524,15 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const pgFill = hasFill(ann.fillColor);
               const pgStroke = borderWidth > 0 && hasStroke(ann.strokeColor);
               let pad = '';
-              for (let vi = 0; vi < polyVertices.length; vi += 2) {
-                pad += `${polyVertices[vi]} ${polyVertices[vi + 1]} ${vi === 0 ? 'm' : 'l'}\n`;
+              if (pgKrommen) {
+                // Echte kromme-operatoren, zodat elke lezer de kromme toont.
+                pad = pgKrommen.padOps;
+              } else {
+                for (let vi = 0; vi < polyVertices.length; vi += 2) {
+                  pad += `${polyVertices[vi]} ${polyVertices[vi + 1]} ${vi === 0 ? 'm' : 'l'}\n`;
+                }
+                pad += 'h\n';
               }
-              pad += 'h\n';
               const pgFillAlpha = (fillOpacity !== undefined && fillOpacity !== null) ? fillOpacity : 1;
               let pgContent = '';
               if (pgFill) {
@@ -1460,7 +1543,11 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               if (polyArcering) {
                 // Ongedraaid berekend en met één cm om het midden gedraaid,
                 // zoals het scherm de arcering met de vorm meedraait.
-                const ongedraaid = grondvorm.map((pt) => naarPagina(pt.x, pt.y));
+                // Met krommen: het vlakgemaakte pad begrenst de arcering.
+                const ongedraaidPad = pgKrommen ? padOngedraaid(annVak) : null;
+                const ongedraaid = (ongedraaidPad
+                  ? flattenPath(ongedraaidPad.points, ongedraaidPad.curves, { closed: true, tolerance: VERTICES_TOLERANTIE })
+                  : grondvorm).map((pt) => naarPagina(pt.x, pt.y));
                 const ops = hatchFillOps({ points: ongedraaid, holes: null, ...polyArcering,
                   hatchColorRgb: hexToRgb(polyArcering.hatchColorHex), X: convertX, Y: convertY });
                 // Bij een eigen vul-dekking onder /GSv, zoals de vulling (#685).
@@ -1555,8 +1642,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const fontSize = ann.fontSize || 14;
             const textColorArr = ann.textColor ? hexToColorArray(ann.textColor) : [0, 0, 0];
 
-            // Map font family + bold/italic to PDF standard font name
-            const pdfFontName = mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic);
+            // DA and AP must resolve to the same embedded font (#1066).
+            const defaultFont = await systeemFonts.voor(ann.fontFamily, !!ann.fontBold, !!ann.fontItalic);
+            const pdfFontName = defaultFont?.naam || mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic);
             // Als PDF-naam ('(' -> #28): /DA is een literal string zonder
             // escapes en een haakje uit een fontnaam sloot hem te vroeg (#555).
             const da = `${textColorArr[0]} ${textColorArr[1]} ${textColorArr[2]} rg ${PDFName.of(pdfFontName)} ${fontSize} Tf`;
@@ -1594,7 +1682,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               DS: pdfTextString(dsStr),
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
@@ -1756,7 +1844,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const pageSwapsDims = pageRot === 90 || pageRot === 270;
               const visW = pageSwapsDims ? ftH : ftW;
               const visH = pageSwapsDims ? ftW : ftH;
+              const aparteVakDekking = ftFill && fillOpacity != null && fillOpacity !== opacity;
               const emitFtBox = (bx, by) => {
+                if (aparteVakDekking) ftStreamContent += 'q\n/GSbox gs\n';
                 if (ftFill) {
                   const [fr, fg, fb] = hexToRgb(ann.fillColor);
                   ftStreamContent += `${fr} ${fg} ${fb} rg\n`;
@@ -1765,6 +1855,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                   ftStreamContent += `${ftBorderWidth} w\n${ftDashOp}${sr} ${sg} ${sb} RG\n`;
                 }
                 ftStreamContent += `${vakPadPdf(bx, by, visW, visH, vormVan(ann))}\n${ftRectOp}\n`;
+                if (aparteVakDekking) ftStreamContent += 'Q\n';
               };
               // Wrap in a transform whenever the content is rotated in PDF
               // space OR the page itself is rotated (then the visual box dims
@@ -1940,7 +2031,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 BBox: [x1, y1, x2, y2],
                 Matrix: [1, 0, 0, 1, -x1, -y1],
                 Resources: context.obj({
-                  Font: context.obj(ftFontResources)
+                  Font: context.obj(ftFontResources),
+                  ...(aparteVakDekking ? { ExtGState: context.obj({ GSbox: { ca: fillOpacity } }) } : {}),
                 })
               };
 
@@ -1986,7 +2078,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               C: hexToColorArray(ann.color || '#FFFF00'),
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               Name: pdfIconName,
               Open: ann.popupOpen || false,
               F: computeAnnotFlags(ann)
@@ -2079,7 +2171,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               C: colorArr,
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               // De naam uit het bestand blijft (#629); een nieuw stempel krijgt er een.
               NM: ann.nm && !gebruikteNm.has(String(ann.nm)) ? pdfTextString(String(ann.nm))
                 : PDFString.of('stamp_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 6)),
@@ -2108,7 +2200,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 context, annotDict, ds: ann.dynamicStamp, placement: stPlaatsing,
                 embedImage: async (dataUrl) => {
                   const { bytes, isJpeg } = await imageBytesFromDataUrl(dataUrl);
-                  return (isJpeg ? await pdfDocLib.embedJpg(bytes) : await pdfDocLib.embedPng(bytes)).ref;
+                  return (isJpeg ? await pdfDocLib.embedJpg(bytes) : await embedPngSnel(pdfDocLib, bytes)).ref;
                 },
               });
               annotDict.set(PDFName.of('C'), context.obj(hexToColorArray(ann.dynamicStamp.template.color || ann.color || '#c00000')));
@@ -2159,7 +2251,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 const { bytes, isJpeg } = await imageBytesFromDataUrl(ann.imageData);
                 const embeddedImage = isJpeg
                   ? await pdfDocLib.embedJpg(bytes)
-                  : await pdfDocLib.embedPng(bytes);
+                  : await embedPngSnel(pdfDocLib, bytes);
 
                 const imageRef = embeddedImage.ref;
                 // Draaiing en pagina-/Rotate in één cm om het midden; rauwe
@@ -2225,7 +2317,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               C: colorArr,
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann)
             };
 
@@ -2277,7 +2369,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 const { bytes, isJpeg } = await imageBytesFromDataUrl(ann.imageData);
                 const embeddedImage = isJpeg
                   ? await pdfDocLib.embedJpg(bytes)
-                  : await pdfDocLib.embedPng(bytes);
+                  : await embedPngSnel(pdfDocLib, bytes);
 
                 const imageRef = embeddedImage.ref;
 
@@ -2369,7 +2461,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.label || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('scaleRegion'),
               OPS_ScaleString: pdfTextString(ann.scaleString || '1:100'),
               OPS_Units: pdfTextString(ann.units || 'mm'),
@@ -2422,7 +2514,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.name || 'Viewport'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('viewport'),
               F: computeAnnotFlags(ann)
             };
@@ -2448,7 +2540,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: PDFString.of('Scale Bar'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('scaleBar'),
               F: computeAnnotFlags(ann)
             };
@@ -2475,7 +2567,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: PDFString.of('Schedule Table'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('scheduleTable'),
               F: computeAnnotFlags(ann)
             };
@@ -2539,7 +2631,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               // Leesbare tekst voor de annotatielijst van andere editors.
               // Hex-string zodat het ⌀-teken (U+2300) als Unicode overleeft.
               Contents: PDFHexString.fromText(labelText(ann.count, ann.diameter)),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               // Eigen parameters, zodat wij het parametrische object exact
               // kunnen herstellen. Ontbreken ze (andere editor heeft de
@@ -2647,7 +2739,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               // Eigen parameters voor het herstellen als bewerkbare balk.
               // Ontbreken ze (extern PDF-programma heeft de annotatie
@@ -2728,7 +2820,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               // Eigen parameters voor het herstellen als bewerkbaar raster.
               // Ontbreken ze (extern herschreven), dan laadt hij als gewone
@@ -2818,7 +2910,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.measureText || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('measureAngle'),
               F: computeAnnotFlags(ann)
             };
@@ -2871,7 +2963,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.measureText || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               IT: PDFName.of('PolygonDimension'),
               OPS_Subtype: PDFString.of('measureArea'),
               F: computeAnnotFlags(ann)
@@ -2953,7 +3045,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               OPS_Subtype: PDFString.of('filledArea'),
               F: computeAnnotFlags(ann),
             };
@@ -3043,7 +3135,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.measureText || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               IT: PDFName.of('PolyLineDimension'),
               OPS_Subtype: PDFString.of('measurePerimeter'),
               F: computeAnnotFlags(ann)
@@ -3109,7 +3201,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('wall'),
               OPS_DikteMm: ann.dikteMm ?? 100,
@@ -3207,7 +3299,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
               Contents: pdfTextString(ann.subject || ''),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('parametricSymbol'),
               OPS_SymbolId: pdfTextString(ann.symbolId || ''),
@@ -3243,8 +3335,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const png = renderParametricSymbolToPng(psAnn, 4);
               if (png && png.dataUrl) {
                 const base64 = png.dataUrl.split(',')[1];
-                const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-                const embeddedImage = await pdfDocLib.embedPng(bytes);
+                const bytes = bytesUitBase64(base64);
+                const embeddedImage = await embedPngSnel(pdfDocLib, bytes);
                 const rectW = Math.abs(psx2 - psx1);
                 const rectH = Math.abs(psy2 - psy1);
                 const alpha = opacity != null ? opacity : 1;
@@ -3444,6 +3536,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
           if (houdAntwoorden) meeGeschreven.antwoorden.push(...houdAntwoorden.map((r) => context.lookup(r)));
           for (const antwoord of antwoordAnnotaties(context, ann, parentAnnotRef, ouderDict, gebruikteNm, {
             zonderStatus: !!houdStatus, zonderAntwoorden: !!houdAntwoorden,
+            eigenStatussen: statusLijst(state.preferences),
           })) {
             annotsArray.push(context.register(antwoord));
             const eigen = antwoord.get(PDFName.of('OPS_Subtype'))?.decodeText?.() === 'reply';
@@ -3492,7 +3585,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               C: _strokeArr,
               CA: ann.opacity !== undefined ? ann.opacity : 1,
               T: pdfTextString(ann.author || 'User'),
-              M: PDFString.of(new Date().toISOString()),
+              M: pdfDatum(ann.modifiedAt),
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('textboxLeader'),
               OPS_LeaderId: pdfTextString(leader.id || ''),
@@ -3591,6 +3684,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
       // zodat een andere nummering in het bestand ongemoeid blijft.
       slaPaginaLabelsOp(pdfDocLib, activeDoc);
 
+      // Documentgegevens uit het eigenschappen-paneel (#1017): titel, auteur,
+      // onderwerp, trefwoorden en maker in /Info en, als het er is, het XMP.
+      schrijfDocumentgegevens(pdfDocLib, activeDoc.documentgegevens);
+
       // Bijlagen die in het paneel zijn toegevoegd of verwijderd (bijlagen.js).
       pasBijlagenToe(pdfDocLib, activeDoc.bijlagenWijzigingen);
 
@@ -3611,8 +3708,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
         await applyPendingRedactions(pdfDocLib, { keepRecord: momentopname });
       }
       // Schalen van de app als /VP + /Measure, en de schaalcontroles per
-      // blad (#629). Een pagina waarvan de annotaties nog niet geladen zijn
-      // blijft ongemoeid, zoals hierboven.
+      // blad (#629). Van een pagina waarvan de annotaties nog niet geladen
+      // zijn komt alleen de paginaschaal erin (#1065), de rest blijft ongemoeid.
       schrijfSchalenInPdf(pages, activeDoc, (n) => (activeDoc._annotationPagesReady
         ? activeDoc._annotationPagesReady.has(n)
         : (activeDoc._loadedAnnotationPages ? activeDoc._loadedAnnotationPages.has(n) : true)));
@@ -3863,16 +3960,30 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
     // vorige save is veranderd; anders staat ze al in de geladen werkkopie.
     const ocrLaagGewijzigd = !!ocrUitkomst && ocrUitkomst.signature !== activeDoc?.ocrLayerSignature;
     if (ocrUitkomst && activeDoc) activeDoc.ocrLayerPages = ocrUitkomst.layerPages;
-    if ((textEditsGebakken || ocrLaagGewijzigd || naarWerkkopie) && activeDoc) {
+    // A saved rotation is already in /Rotate. Keep the working bytes in the
+    // loaded coordinate frame so PDF.js, native tiles and rotation undo agree.
+    const rotatedSave = hasPageRotations(appliedRotations);
+    if ((textEditsGebakken || ocrLaagGewijzigd || naarWerkkopie || rotatedSave) && activeDoc) {
       try {
+        let renderBytes = await rotationRenderCopy(savedBytes, appliedRotations);
+        // Kop-/voetteksten die deze save in het bestand zette, tekent het scherm
+        // zelf: niet ook in de weergave laden. reloadFromBytes haalt ze er
+        // alleen uit als het opgeslagen bestand ook de weergave was; vanaf de
+        // tweede save draait het document op een werkkopie en klopt dat niet meer.
+        if (kopVoetIds?.length) {
+          const { zonderKopVoetStromen } = await import('./saver/kopvoet.js');
+          renderBytes = await zonderKopVoetStromen(renderBytes);
+          activeDoc._kopVoetBron = null;
+        }
+        if (!stillCurrent()) throw changedDuringSave();
         if (saveAsPath) activeDoc.saveTargetPath = saveAsPath;
         const { reloadFromBytes } = await import('./page-manager.js');
         await reloadFromBytes(
-          savedBytes,
+          renderBytes,
           activeDoc.annotations,
           activeDoc.pageRotations,
           activeDoc.currentPage,
-          null,
+          rotatedSave ? { preserveAnnotationReadiness: true } : null,
           activeDoc,
         );
         // De herlaad zet het document op een verse werkkopie met deze bytes
@@ -3936,7 +4047,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
     // bleef ongewijzigd; noem de tekens.
     if (isOntbrekendeGlyfenFout(error)) {
       console.warn('[saver] opslaan geweigerd:', error.message);
-      showMessage(i18next.t('textEditMissingGlyphsSave', { chars: tekensVoorMelding(error.tekens) }));
+      // Een formulierveld in een ingebed lettertype (#1154) noemt het veld.
+      showMessage(error.veld
+        ? i18next.t('formFieldMissingGlyphsSave', { field: error.veld, chars: tekensVoorMelding(error.tekens) })
+        : i18next.t('textEditMissingGlyphsSave', { chars: tekensVoorMelding(error.tekens) }));
       return false;
     }
     // De gebruiker zag de fout al, met de keuze om te downloaden (#726).
@@ -4081,6 +4195,7 @@ export async function savePDFAs(doc = getActiveDocument(), explicitPath = null, 
   if (savePath) {
     const wasUntitled = !!doc?.isUntitled || !currentPath;
     const tempPath = (doc?.isUntitled || doc?._renderTemp) ? currentPath : null;
+    const previousTarget = doc?.saveTargetPath || currentPath;
     const success = await savePDF(savePath, opties, doc);
     // Opgeslagen: het document staat nu in een bestand dat de app kon
     // schrijven, dus niet langer alleen-lezen geopend (#1005).
@@ -4109,6 +4224,20 @@ export async function savePDFAs(doc = getActiveDocument(), explicitPath = null, 
         try { await unlockFile(doc.originalFilePath); } catch { /* best effort */ }
       }
       doc.originalFilePath = null;
+    }
+
+    // The saved copy has /Rotate baked in; the render working copy deliberately
+    // does not. Moving rendering to savePath would apply pageRotations twice.
+    if (success && doc && (doc._renderTemp || !isTauri()) && hasPageRotations(doc.pageRotations)) {
+      doc.saveTargetPath = savePath;
+      doc.fileName = bestandsnaamUitPad(savePath) || doc.fileName;
+      doc.isUntitled = false;
+      if (previousTarget && previousTarget !== savePath && previousTarget !== doc.filePath) {
+        try { await unlockFile(previousTarget); } catch { /* best effort */ }
+      }
+      updateWindowTitle();
+      window.__OPDS_SESSION_SAVE__?.();
+      return true;
     }
 
     // If saved to a new path, update the current path and UI

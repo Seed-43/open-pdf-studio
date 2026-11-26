@@ -206,6 +206,9 @@ export const manageWatermarksIcon = `<svg fill="none" stroke="currentColor" view
 
 export const aboutIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
 
+// Schild met uitroepteken: uitleg over een waarschuwing van een virusscanner (#761).
+export const virusWarningIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l8 3v6c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V6l8-3zM12 8v5m0 3h.01"/></svg>`;
+
 export const shortcutsIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>`;
 
 // Vorige versie installeren: klok met terugpijl.
@@ -300,6 +303,8 @@ export const sendToBackIcon = `<svg viewBox="0 0 16 16" fill="none"><rect x="5" 
 
 // --- Arrange tab: Size / Rotate / Reflect ---
 
+// Kader passend maken (#1144): een ruim gestippeld vak dat krimpt tot het kader om de tekstregels.
+export const fitTextBoxIcon = `<svg viewBox="0 0 32 32" fill="none"><rect x="3" y="4" width="26" height="24" stroke="#9aa7b4" stroke-width="1.2" stroke-dasharray="3 2"/><rect x="7" y="9" width="18" height="12" fill="#4a86c8" fill-opacity="0.15" stroke="#4a86c8" stroke-width="1.5"/><path d="M10 13h12M10 17h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/><path d="M27 26l-3-3m0 2.4V23h2.4" stroke="#4a86c8" stroke-width="1.3"/></svg>`;
 export const sameSize16Icon = `<svg viewBox="0 0 32 32" fill="none"><rect x="4" y="4" width="24" height="24" rx="1" stroke="#4a86c8" stroke-width="1.5" stroke-dasharray="3 2"/><rect x="8" y="8" width="10" height="10" fill="#4a86c8" opacity="0.3" stroke="#4a86c8" stroke-width="1"/><rect x="14" y="14" width="10" height="10" fill="#4a86c8" opacity="0.3" stroke="#4a86c8" stroke-width="1"/></svg>`;
 
 export const rotateCcwIcon = `<svg viewBox="0 0 16 16" fill="none"><path d="M3 8a5 5 0 019.5-2" stroke="#555" stroke-width="1.5"/><path d="M5 3L3 6l3 0" fill="#555"/></svg>`;

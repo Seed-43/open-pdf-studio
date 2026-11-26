@@ -1,6 +1,6 @@
 [package]
 name = "open-pdf-studio"
-version = "2026.45.0"
+version = "2026.48.28"
 description = "A free, open-source PDF annotation editor"
 authors = ["OpenAEC Foundation"]
 license = "LGPL-3.0-or-later"
@@ -60,6 +60,10 @@ open-pdf-security = { path = "../../open-pdf-security" }
 # Verliesloze monochroom-hercompressie per beeld (#902): pakken, Flate, CCITT G4.
 # De app-crate bevat alleen de commando-schil in src/monochroom.rs.
 open-pdf-monochrome = { path = "../../open-pdf-monochrome" }
+# PNG naar de streams van een beeld-XObject; de app-crate bevat alleen de
+# commando-schil in src/beeld.rs.
+open-pdf-image = { path = "../../open-pdf-image" }
+open-pdf-scan = { path = "../../open-pdf-scan" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Bindings voor PDFium 7881: de nieuwste binding die niet nieuwer is dan de
 # meegeleverde PDFium (chromium/8076, binaries/pdfium-runtime.json). De
@@ -156,8 +160,6 @@ memchr = "2"
 tesseract-rs = { version = "0.4", default-features = false, features = ["build-tesseract"] }
 
 tauri-plugin-updater = "2"
-# Updates through the OpenAEC Installer on Windows (OpenAEC-Blueprint#33).
-openaec-update = { git = "https://github.com/OpenAEC-Foundation/openaec-installer", rev = "2b66f84" }
 # Drag-out window detach — desktop only (the crate has no mobile platform
 # backend and fails to compile for Android/iOS).
 tauri-plugin-drag = "2.1.1"
@@ -191,9 +193,14 @@ webkit2gtk = "2"
 # ICoreWebView2::CapturePreview (src/webview_opname.rs). Dezelfde versies die
 # wry en tauri al meebrengen; ze staan al in Cargo.lock.
 [target.'cfg(target_os = "windows")'.dependencies]
+dwrote = { version = "=0.11.5", default-features = false }
 webview2-com = "0.38.2"
 windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
-windows-sys ={ version = "0.59", features = ["Win32_Graphics_Printing", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Registry", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", features = ["Win32_Graphics_Printing", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Registry", "Win32_System_Threading"] }
+
+# Use each desktop OS font catalogue; no application-private directory scan.
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+font-kit = "=0.14.3"
 
 # De mock-runtime van Tauri, zodat een test een AppHandle kan maken zonder
 # venster (logboek::registreer schrijft daarmee echt een logbestand). Alleen

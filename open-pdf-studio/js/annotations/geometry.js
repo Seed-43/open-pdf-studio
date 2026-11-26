@@ -1,3 +1,5 @@
+import { telSchaal } from './telling.js';
+import { geometricLinePaths } from './geometric-line-styles.js';
 import { state, getActiveDocument } from '../core/state.js';
 import { annotationCtx } from '../ui/dom-elements.js';
 import { distanceToLine, isPointNearRect, isPointNearEllipse } from '../utils/math.js';
@@ -5,7 +7,8 @@ import { getAnnotationType } from '../plugins/annotation-type-registry.js';
 import { catmullRomSpline } from '../tools/tools/spline-tool.js';
 import { wallHalfWidthPx as isPointOnWallHalfWidth } from './rendering/walls.js';
 import { buildStavenreeks } from './stavenreeks.js';
-import { isAnnotationPickableInView } from './view-filters.js';
+import { pickableInViewTest } from './view-filters.js';
+import { kaleLijst, vanStore } from './kale-lijst.js';
 import { stavenreeksPxPerMm } from './stavenreeks-scale.js';
 import { betonbalkHalfWidthPx } from './betonbalk-scale.js';
 import {
@@ -19,7 +22,8 @@ import { puntInVlak } from './vlak-ringen.js';
 import { raakbaarBijKlik } from '../plattegrond/ruimte-koppeling.js';
 import { caretHit } from './corrections/geometry.js';
 import { raaktLink } from './link/link-model.js';
-import { isBewerkbareVeelhoek, veelhoekPuntenOpScherm } from './veelhoek-punten.js';
+import { isBewerkbareVeelhoek, veelhoekPuntenOpScherm, veelhoekKrommenOpScherm } from './veelhoek-punten.js';
+import { hasCurves, nearestOnPath, pointInPath, pathBounds } from './curve-path.js';
 
 // Binnen-test voor vormen die overal in hun vak raakbaar zijn. Een vorm die op
 // het scherm kleiner is dan het minimale raakvlak krijgt een marge in
@@ -176,7 +180,7 @@ function getAnnotationCenterAndSize(ann) {
       };
     case 'count':
       // Telelement: marker gecentreerd op (x, y), vaste maat.
-      return { centerX: ann.x, centerY: ann.y, width: 22, height: 22 };
+      return { centerX: ann.x, centerY: ann.y, width: 22 * telSchaal(ann), height: 22 * telSchaal(ann) };
     default: {
       const typeHandler = getAnnotationType(ann.type);
       if (typeHandler && typeHandler.getBounds) {
@@ -199,6 +203,13 @@ function getAnnotationCenterAndSize(ann) {
 // weergave, waar de aanwijzer boven een ANDERE pagina dan doc.currentPage
 // kan staan (hover/contextmenu); zonder pageNum geldt doc.currentPage.
 export function findAnnotationAt(x, y, pageNum = null) {
+  // The loop reads the plain objects (kale-lijst.js); the caller gets the
+  // store's own object, so changing it stays reactive.
+  const lijst = getActiveDocument()?.annotations;
+  return vanStore(lijst, raakInLijst(kaleLijst(lijst), x, y, pageNum));
+}
+
+function raakInLijst(annotations, x, y, pageNum) {
   // Scale-aware hit tolerance: stay ~10 screen pixels at any zoom level.
   // GEEN vloer in paginapunten meer: de oude vloer van 2 pt greep pas boven
   // 500 % zoom — precies waar klein gewerkt wordt — en was bij 6400 % zo'n
@@ -208,8 +219,9 @@ export function findAnnotationAt(x, y, pageNum = null) {
   const tol = schermPxNaarPt(10, scale);
   const targetPage = pageNum ?? (doc ? doc.currentPage : 1);
 
+  // One set of view filters for the whole pass, not one per annotation.
+  const isAnnotationPickableInView = pickableInViewTest();
   // Search in reverse order (top annotations first)
-  const annotations = doc?.annotations || [];
   for (let i = annotations.length - 1; i >= 0; i--) {
     const ann = annotations[i];
     if (ann.page !== targetPage) continue;
@@ -226,6 +238,13 @@ export function findAnnotationAt(x, y, pageNum = null) {
     // dus nooit; je bereikt haar via haar ruimtetag (ruimte-koppeling.js).
     if (raakbaarBijKlik(ann) === false) continue;
 
+    const patternPaths = geometricLinePaths(ann);
+    if (patternPaths) {
+      for (const path of patternPaths) for (let j = 1; j < path.length; j++) {
+        if (distanceToLine(x, y, path[j - 1].x, path[j - 1].y, path[j].x, path[j].y) < tol) return ann;
+      }
+      continue;
+    }
     switch (ann.type) {
       case 'draw':
         // Check if point is near the path
@@ -306,6 +325,12 @@ export function findAnnotationAt(x, y, pageNum = null) {
       case 'polyline':
         // Check if point is near any segment of the polyline
         if (ann.points && ann.points.length >= 2) {
+          // Met krommen (#1169): de afstand tot het echte pad.
+          if (hasCurves(ann.curves)) {
+            const kr = nearestOnPath(ann.points, ann.curves, x, y);
+            if (kr && kr.distance < tol) return ann;
+            break;
+          }
           for (let i = 0; i < ann.points.length - 1; i++) {
             const segDist = distanceToLine(x, y, ann.points[i].x, ann.points[i].y, ann.points[i+1].x, ann.points[i+1].y);
             if (segDist < tol) return ann;
@@ -403,7 +428,7 @@ export function findAnnotationAt(x, y, pageNum = null) {
       case 'count': {
         // Telelement: cirkelmarker (straal 9) of symbool (22 pt) rond (x, y).
         const dcx = x - ann.x, dcy = y - ann.y;
-        if (Math.sqrt(dcx * dcx + dcy * dcy) <= 11 + tol / 2) return ann;
+        if (Math.sqrt(dcx * dcx + dcy * dcy) <= 11 * telSchaal(ann) + tol / 2) return ann;
         break;
       }
       case 'comment':
@@ -473,6 +498,13 @@ export function findAnnotationAt(x, y, pageNum = null) {
         // niet.
         if (ann.type === 'polygon' && isBewerkbareVeelhoek(ann)) {
           const vp = veelhoekPuntenOpScherm(ann);
+          const vk = veelhoekKrommenOpScherm(ann);
+          if (vk) {
+            // Met krommen (#1169): raken op het echte pad of erbinnen.
+            const kr = nearestOnPath(vp, vk, x, y, { closed: true });
+            if ((kr && kr.distance < tol) || pointInPath(vp, vk, x, y)) return ann;
+            break;
+          }
           for (let i = 0; i < vp.length; i++) {
             const j = (i + 1) % vp.length;
             if (distanceToLine(x, y, vp[i].x, vp[i].y, vp[j].x, vp[j].y) < tol) return ann;
@@ -697,6 +729,9 @@ export function findAnnotationAt(x, y, pageNum = null) {
 
 // Check if point is inside annotation (for moving)
 export function isPointInsideAnnotation(x, y, annotation) {
+  const patternPaths = geometricLinePaths(annotation);
+  if (patternPaths) return patternPaths.some(path => path.some((p, i) => i > 0
+    && distanceToLine(x, y, path[i - 1].x, path[i - 1].y, p.x, p.y) < 15));
   // For shapes that support rotation, transform the point first
   const sizeInfo = getAnnotationCenterAndSize(annotation);
   let localX = x, localY = y;
@@ -767,7 +802,7 @@ export function isPointInsideAnnotation(x, y, annotation) {
 
     case 'count': {
       const dcx = x - annotation.x, dcy = y - annotation.y;
-      return Math.sqrt(dcx * dcx + dcy * dcy) <= 11;
+      return Math.sqrt(dcx * dcx + dcy * dcy) <= 11 * telSchaal(annotation);
     }
     case 'comment':
     case 'fileAttachment':
@@ -809,6 +844,10 @@ export function isPointInsideAnnotation(x, y, annotation) {
     case 'polyline':
     case 'cloudPolyline':
       if (annotation.points && annotation.points.length > 0) {
+        if (annotation.type === 'polyline' && hasCurves(annotation.curves)) {
+          const kg = pathBounds(annotation.points, annotation.curves);
+          return x >= kg.minX && x <= kg.maxX && y >= kg.minY && y <= kg.maxY;
+        }
         const plMinX = Math.min(...annotation.points.map(p => p.x));
         const plMinY = Math.min(...annotation.points.map(p => p.y));
         const plMaxX = Math.max(...annotation.points.map(p => p.x));

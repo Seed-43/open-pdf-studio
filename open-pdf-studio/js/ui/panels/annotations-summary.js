@@ -1,3 +1,4 @@
+import { annotatieOnderwerp } from '../../annotations/onderwerp.js';
 // "Opmerkingen samenvatten" in het opmerkingenpaneel (#383): de opmerkingen
 // zoals de lijst ze toont (filter en volgorde) als PDF-rapport, elk met een
 // uitsnede van haar plek op de pagina, en de status van veel opmerkingen
@@ -20,13 +21,13 @@ import { bouwOpmerkingenRapport } from '../../annotations/opmerkingen-rapport.js
 import { recordBulkModify } from '../../core/undo-manager.js';
 import { cloneAnnotation } from '../../annotations/factory.js';
 import { StandardFonts } from 'pdf-lib';
+import { statusNaam, statusLijst } from '../../review/status-sets.js';
 
 const tp = (key, opties) => i18next.t(key, { ns: 'properties', ...(opties || {}) });
 
-export function statusLabel(status) {
-  const s = String(status || 'none');
-  const hoofd = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-  return i18next.t(`annotation.status${hoofd}`, { ns: 'context', defaultValue: hoofd });
+// De naam van een status, ook van een eigen status (#1076).
+export function statusLabel(status, label) {
+  return statusNaam(status, statusLijst(state.preferences), (sleutel) => i18next.t(sleutel, { ns: 'context' }), label);
 }
 
 async function paginaMaat(doc, pageNum, cache) {
@@ -109,14 +110,14 @@ export async function exportAnnotationsSummaryPdf(annotations) {
       } catch (err) {
         console.warn(`[Summary] crop failed for ${ann.id}:`, err);
       }
-      const status = ann.status && String(ann.status).toLowerCase() !== 'none' ? statusLabel(ann.status) : '';
+      const status = ann.status && String(ann.status).toLowerCase() !== 'none' ? statusLabel(ann.status, ann.statusLabel) : '';
       ingangen.push({
         pagina: ann.page,
         type: getAnnotationDisplayName(ann, byId),
         auteur: ann.author || 'User',
         datum: csvDatum(ann.modifiedAt || ann.createdAt),
         status,
-        onderwerp: ann.subject || '',
+        onderwerp: annotatieOnderwerp(ann),
         inhoud: inhoudVan(ann),
         reacties: (ann.replies || []).filter(Boolean).map((r) => ({
           auteur: r.author || 'User', datum: csvDatum(r.createdAt), tekst: r.text || '',

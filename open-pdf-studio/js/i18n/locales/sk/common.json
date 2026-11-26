@@ -17,6 +17,7 @@
   "dontShowAgain": "Toto už nezobrazovať",
   "none": "Žiadne",
   "mixed": "Zmiešané",
+  "dragToChange": "Drag to change",
   "export": "Exportovať",
   "import": "Importovať",
   "print": "Tlačiť",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "Text sa nezmenil: žiadne dostupné písmo tieto znaky neobsahuje, takže ich nemožno uložiť: {{chars}}",
   "textEditMissingGlyphsLater": "Žiadne dostupné písmo tieto znaky neobsahuje, takže ich nemožno uložiť: {{chars}}. Upravte tento text; dovtedy PDF nemožno uložiť.",
   "textEditMissingGlyphsSave": "PDF sa neuložilo: upravený text obsahuje znaky, ktoré žiadne dostupné písmo neobsahuje: {{chars}}. Upravte tento text a uložte znova.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "Vytvorenie dokumentu zlyhalo: {{error}}",
   "failedToReplacePage": "Nahradenie strany zlyhalo: {{error}}",
   "failedToMergeFile": "Zlúčenie zlyhalo: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Neplatný rozsah strán. Zadajte platné čísla strán.",
   "appName": "Open PDF Studio",
   "noDocuments": "Žiadny PDF nie je vybraný",
@@ -259,6 +264,8 @@
     "openInSplitView": "Otvoriť v rozdelenom zobrazení",
     "openInNewWindow": "Otvoriť v novom okne",
     "closeTab": "Zavrieť kartu",
+    "closeOtherTabs": "Zavrieť ostatné karty",
+    "closeAllTabs": "Zavrieť všetky karty",
     "nextTab": "Nasledujúca karta",
     "previousTab": "Predchádzajúca karta",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

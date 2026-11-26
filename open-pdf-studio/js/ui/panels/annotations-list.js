@@ -1,4 +1,7 @@
+import { annotatieOnderwerp } from '../../annotations/onderwerp.js';
 import { state, getActiveDocument, isSelected, getAnnotationBounds, addToSelection, removeFromSelection } from '../../core/state.js';
+import i18next from '../../i18n/config.js';
+import { statusKleur, statusNaam, statusLijst, vergelijkStatus, statusSleutelVan } from '../../review/status-sets.js';
 import { getTypeDisplayName, getAnnotationDisplayName, createDateFormatter } from '../../utils/helpers.js';
 import {
   withoutFoldedChildren, listPreview, expandCorrectionGroups, replaceParentOf,
@@ -24,13 +27,10 @@ import {
   refreshAnnotationLayers,
 } from '../../bridge.js';
 
-const statusColors = {
-  'accepted': '#22c55e',
-  'rejected': '#ef4444',
-  'cancelled': '#6b7280',
-  'completed': '#3b82f6',
-  'reviewed': '#8b5cf6'
-};
+// Statuskleur en -naam, ook voor eigen statussen (#1076, review/status-sets.js).
+const eigenStatusLijst = () => statusLijst(state.preferences);
+const tStatus = (sleutel) => i18next.t(sleutel, { ns: 'context' });
+const statusTitel = (status, label) => statusNaam(status, eigenStatusLijst(), tStatus, label);
 
 // Toggle annotations list panel visibility
 export function toggleAnnotationsListPanel() {
@@ -145,7 +145,10 @@ export function updateAnnotationsList(filterValue) {
 
   // De volgorde rekent op één plek (opmerkingen-overzicht.js), zodat lijst,
   // CSV en rapport dezelfde volgorde hebben.
-  filteredAnnotations = sorteerOpmerkingen(filteredAnnotations, currentSort, { typeNaam: getTypeDisplayName });
+  // Op status: de volgorde van de statussets, niet het alfabet (#1076).
+  const statussen = eigenStatusLijst();
+  const opStatus = (a, b) => vergelijkStatus(a, b, statussen);
+  filteredAnnotations = sorteerOpmerkingen(filteredAnnotations, currentSort, { typeNaam: getTypeDisplayName, vergelijkStatus: opStatus });
 
   if (filteredAnnotations.length === 0) {
     setEmptyMessage('No annotations found');
@@ -171,8 +174,6 @@ export function updateAnnotationsList(filterValue) {
 
   const getLastStatusAuthor = laatsteStatusAuteur;
 
-  // Helper to capitalize status
-  const capitalize = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
   // Group annotations based on sort mode
   const groups = {};
@@ -191,11 +192,11 @@ export function updateAnnotationsList(filterValue) {
     } else if (currentSort === 'color') {
       groupKey = ann.color || ann.strokeColor || '#000';
     } else if (currentSort === 'subject') {
-      groupKey = ann.subject || '(No Subject)';
+      groupKey = annotatieOnderwerp(ann) || '(No Subject)';
     } else if (currentSort === 'status') {
-      groupKey = ann.status || 'none';
+      groupKey = statusSleutelVan(ann.status);
     } else if (currentSort === 'statusAndAuthor') {
-      const s = ann.status || 'none';
+      const s = statusSleutelVan(ann.status);
       const a = ann.author || 'User';
       groupKey = `${s}|${a}`;
     } else if (currentSort === 'lastStatusAuthor') {
@@ -216,6 +217,14 @@ export function updateAnnotationsList(filterValue) {
     groupKeys.sort((a, b) => a - b);
   } else if (currentSort === 'modifiedDate' || currentSort === 'creationDate') {
     // Keep insertion order (already sorted by date)
+  } else if (currentSort === 'status') {
+    groupKeys.sort(opStatus);
+  } else if (currentSort === 'statusAndAuthor') {
+    groupKeys.sort((a, b) => {
+      const [sa, aa] = a.split('|');
+      const [sb, ab] = b.split('|');
+      return opStatus(sa, sb) || String(aa).localeCompare(String(ab));
+    });
   } else {
     groupKeys.sort((a, b) => String(a).localeCompare(String(b)));
   }
@@ -228,10 +237,10 @@ export function updateAnnotationsList(filterValue) {
     } else if (currentSort === 'color') {
       headerColor = key;
     } else if (currentSort === 'status') {
-      headerLabel = capitalize(key);
+      headerLabel = statusTitel(key, groups[key][0]?.statusLabel);
     } else if (currentSort === 'statusAndAuthor') {
       const [s, a] = key.split('|');
-      headerLabel = `${capitalize(s)} — ${a}`;
+      headerLabel = `${statusTitel(s, groups[key][0]?.statusLabel)} — ${a}`;
     } else if (currentSort === 'page') {
       // page number stored in item.page
     } else {
@@ -249,7 +258,7 @@ export function updateAnnotationsList(filterValue) {
 
     // Annotation item entries
     groups[key].forEach(ann => {
-      const hasStatus = ann.status && ann.status !== 'none';
+      const hasStatus = statusSleutelVan(ann.status) !== 'none';
       const replyCount = (ann.replies && ann.replies.length) || 0;
       const preview = listPreview(ann, byId) || ann.text;
 
@@ -263,8 +272,8 @@ export function updateAnnotationsList(filterValue) {
         color: ann.color || ann.strokeColor || '#000',
         text: preview ? preview.substring(0, 50) + (preview.length > 50 ? '...' : '') : null,
         meta: `[${ann.author || 'User'}] - ${formatDate(ann.modifiedAt)}`,
-        statusColor: hasStatus ? (statusColors[ann.status] || '#888') : null,
-        statusTitle: hasStatus ? capitalize(ann.status) : null,
+        statusColor: hasStatus ? statusKleur(ann.status, eigenStatusLijst()) : null,
+        statusTitle: hasStatus ? statusTitel(ann.status, ann.statusLabel) : null,
         replyCount,
         selected: selected.has(ann)
       }));

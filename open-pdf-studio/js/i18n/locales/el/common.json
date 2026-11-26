@@ -17,6 +17,7 @@
   "dontShowAgain": "Να μην εμφανιστεί ξανά",
   "none": "Κανένα",
   "mixed": "Μικτό",
+  "dragToChange": "Drag to change",
   "export": "Εξαγωγή",
   "import": "Εισαγωγή",
   "print": "Εκτύπωση",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "Το κείμενο δεν άλλαξε: καμία διαθέσιμη γραμματοσειρά δεν έχει αυτούς τους χαρακτήρες, οπότε δεν μπορούν να αποθηκευτούν: {{chars}}",
   "textEditMissingGlyphsLater": "Καμία διαθέσιμη γραμματοσειρά δεν έχει αυτούς τους χαρακτήρες, οπότε δεν μπορούν να αποθηκευτούν: {{chars}}. Αλλάξτε αυτό το κείμενο· μέχρι τότε το PDF δεν μπορεί να αποθηκευτεί.",
   "textEditMissingGlyphsSave": "Το PDF δεν αποθηκεύτηκε: επεξεργασμένο κείμενο περιέχει χαρακτήρες που δεν έχει καμία διαθέσιμη γραμματοσειρά: {{chars}}. Αλλάξτε αυτό το κείμενο και αποθηκεύστε ξανά.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "Η δημιουργία του εγγράφου απέτυχε: {{error}}",
   "failedToReplacePage": "Η αντικατάσταση της σελίδας απέτυχε: {{error}}",
   "failedToMergeFile": "Η συγχώνευση απέτυχε: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Μη έγκυρο εύρος σελίδων. Παρακαλώ εισάγετε έγκυρους αριθμούς σελίδων.",
   "appName": "Open PDF Studio",
   "noDocuments": "Δεν έχει επιλεγεί PDF",
@@ -259,6 +264,8 @@
     "openInSplitView": "Άνοιγμα σε διαιρεμένη προβολή",
     "openInNewWindow": "Άνοιγμα σε νέο παράθυρο",
     "closeTab": "Κλείσιμο καρτέλας",
+    "closeOtherTabs": "Κλείσιμο άλλων καρτελών",
+    "closeAllTabs": "Κλείσιμο όλων των καρτελών",
     "nextTab": "Επόμενη καρτέλα",
     "previousTab": "Προηγούμενη καρτέλα",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

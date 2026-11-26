@@ -18,6 +18,7 @@
   "dontShowAgain": "Don't show this again",
   "none": "None",
   "mixed": "Mixed",
+  "dragToChange": "Drag to change",
   "export": "Export",
   "import": "Import",
   "print": "Print",
@@ -161,9 +162,13 @@
   "textEditMissingGlyphs": "The text was not changed: no available font has these characters, so they cannot be saved: {{chars}}",
   "textEditMissingGlyphsLater": "No available font has these characters, so they cannot be saved: {{chars}}. Change this text; until then the PDF cannot be saved.",
   "textEditMissingGlyphsSave": "The PDF was not saved: edited text contains characters that no available font has: {{chars}}. Change that text and save again.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "Failed to create document: {{error}}",
   "failedToReplacePage": "Failed to replace page: {{error}}",
   "failedToMergeFile": "Failed to merge: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Invalid page range. Please enter valid page numbers.",
   "appName": "Open PDF Studio",
   "noDocuments": "No PDF Selected",
@@ -261,6 +266,8 @@
     "openInSplitView": "Open in Split View",
     "openInNewWindow": "Open in new window",
     "closeTab": "Close tab",
+    "closeOtherTabs": "Close other tabs",
+    "closeAllTabs": "Close all tabs",
     "nextTab": "Next Tab",
     "previousTab": "Previous Tab",
     "newTabForDocument": "New Tab for This Document"
@@ -381,5 +388,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

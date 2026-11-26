@@ -1,3 +1,4 @@
+import { hasPageRotations, rotationRenderCopy } from './saver/rotation-render-copy.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -32,6 +33,7 @@ function harness() {
   const deps = {
     state: { documents: [a, b] }, getActiveDocument: () => active,
     showLoading() {}, hideLoading() {}, updateTabBar() {}, updateWindowTitle() {},
+    hasPageRotations, rotationRenderCopy,
     getCachedPdfBytes: path => new TextEncoder().encode(path), setCachedPdfBytes() {}, rememberPreviousPdfBytes() {},
     verzamelSchaalBronnen: () => ({}),
     PDFDocument: { load: async bytes => ({ context: { largestObjectNumber: 1 }, getPages: () => [], catalog: { get: () => null },
@@ -50,6 +52,8 @@ function harness() {
     lagenNaOpslaan: async () => {},
     // Opslaan als verhuist de laagstand mee naar het nieuwe pad (#684).
     verhuisLaagstand: (doc, oud, nieuw) => { laagstandVerhuisd.push([doc.id, oud, nieuw]); return false; },
+    // Geen tekstvakken in deze documenten: geen lettertype om in te bedden (#1020).
+    maakSysteemFontKeten: () => ({ voor: async () => null }), splitsOpDekking: () => [],
     maakCjkFontKeten: () => ({}), layersForSave: doc => { owners.push(doc); return []; }, currentLayerId() {},
     saveTextEditsToPages: async (_pdf, _pages, doc) => owners.push(doc),
     saveWatermarksToPages: async (_pdf, _pages, doc) => owners.push(doc),
@@ -57,6 +61,9 @@ function harness() {
     writeOcrLayers: async () => null,
     saveBookmarksToOutline: (_pdf, doc) => owners.push(doc), saveStylePresetsToCatalog() {},
     slaPaginaLabelsOp: (_pdf, doc) => owners.push(doc),
+    schrijfDocumentgegevens() {},
+    // De Rust-route voor PNG insluiten valt hier terug op pdf-lib.
+    embedPngSnel: (pdf, bytes) => pdf.embedPng(bytes),
     pasBijlagenToe: (_pdf, wijzigingen) => attachmentEdits.push(wijzigingen),
     // Structuurbewerkingen van het tagspaneel (#384): het schrijven is een stub,
     // de keuze wat na opslaan blijft staan is echt (struct-edits.js).

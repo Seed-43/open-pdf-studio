@@ -474,8 +474,10 @@ export function bereidIncrementeelVoor(bytes, pdfDocLib, { vereistVolledig = nul
 // de catalogus worden per sleutel beoordeeld. Wat ook onder pagina-inhoud,
 // bladwijzers, namen of structuur hangt, weigert.
 
-const ZONE_TOEGESTAAN = new Set(['annotatie', 'formulier', 'lagen', 'info']);
-const CATALOGUS_SLEUTELS = new Set(['AcroForm', 'OCProperties']);
+// 'metadata': het XMP-pakket van de catalogus (/Metadata), dat de saver bij
+// een gewijzigde titel, auteur enz. gelijk houdt met /Info (#1017).
+const ZONE_TOEGESTAAN = new Set(['annotatie', 'formulier', 'lagen', 'info', 'metadata']);
+const CATALOGUS_SLEUTELS = new Set(['AcroForm', 'OCProperties', 'Metadata']);
 // /VP: de meetviewports (schaal-in-pdf.js schrijft de documentschaal, de
 // schaalgebieden en de viewport-annotaties daar), en de schaalcontroles van
 // de app. Geen pagina-inhoud: zonder deze twee kan een document met een
@@ -513,7 +515,7 @@ function isHandtekening(d) {
  * elders (/Dest, /P van een annotatie) loopt de pagina niet opnieuw in.
  * @returns {Map<string, Set<string>>} tag -> zones
  */
-const ZONES = ['catalogus', 'info', 'paginaboom', 'inhoud', 'annotatie', 'formulier', 'lagen', 'overig'];
+const ZONES = ['catalogus', 'info', 'paginaboom', 'inhoud', 'annotatie', 'formulier', 'lagen', 'overig', 'metadata'];
 const Z = Object.fromEntries(ZONES.map((z, i) => [z, 1 << i]));
 
 function zones(context) {
@@ -551,7 +553,7 @@ function zones(context) {
         let z = zone;
         if (zone === Z.catalogus) {
           z = sleutel === 'Pages' ? Z.paginaboom : sleutel === 'AcroForm' ? Z.formulier
-            : sleutel === 'OCProperties' ? Z.lagen : Z.overig;
+            : sleutel === 'OCProperties' ? Z.lagen : sleutel === 'Metadata' ? Z.metadata : Z.overig;
         } else if (zone === Z.paginaboom) {
           if (sleutel === 'Parent') z = 0;
           else if (soort === 'Page') z = sleutel === 'Annots' ? Z.annotatie : Z.inhoud;
@@ -798,6 +800,10 @@ export function bouwIncrementeleUpdate(plan, pdfDocLib) {
 export function vereistVolledigeHerschrijving(doc) {
   if (!doc) return null;
   if (doc.vereistVolledigeHerschrijving) return String(doc.vereistVolledigeHerschrijving);
+  // Beveiligd, of de beveiliging is net verwijderd: de bron is de ontsleutelde
+  // werkkopie en de versleutelende schrijver herschrijft het hele bestand. Een
+  // toevoeging zou de losse xref-stroom van de bron in het resultaat laten staan.
+  if (doc.beveiliging?.versleuteld || doc.beveiliging?.inAfwachting) return 'beveiliging';
   if ((doc.annotations || []).some((a) => a?.type === 'redaction' || a?.redacted === true)) return 'redactie';
   const bijlagen = doc.bijlagenWijzigingen;
   if (bijlagen && Array.isArray(bijlagen.verwijderd) && bijlagen.verwijderd.length) return 'bijlage-verwijderd';
@@ -822,11 +828,18 @@ function doelVan(ctx, item) {
     if (a instanceof PDFDict && naamVan(ctx.lookup(a.get(N('S')))) === 'GoTo') dest = ctx.lookup(a.get(N('D')));
   }
   if (!(dest instanceof PDFArray) || !(dest.get(0) instanceof PDFRef)) return null;
-  if (naamVan(dest.get(1)) !== 'XYZ') return null;
-  const num = (i) => { const v = ctx.lookup(dest.get(i)); return v instanceof PDFNumber ? v.asNumber() : null; };
-  const zoom = num(4);
-  return { pagina: dest.get(0).toString(), left: num(2), top: num(3), zoom: zoom === 0 ? null : zoom };
+  // Elke vorm van bestemming (#1157): de naam en de getallen erna.
+  const vorm = naamVan(dest.get(1));
+  const aantal = DOEL_GETALLEN[vorm];
+  if (aantal === undefined) return null;
+  const num = (i) => { const v = i < dest.size() ? ctx.lookup(dest.get(i)) : null; return v instanceof PDFNumber ? v.asNumber() : null; };
+  const args = Array.from({ length: aantal }, (_, i) => num(2 + i));
+  // Bij /XYZ betekent zoom 0 hetzelfde als geen zoom.
+  if (vorm === 'XYZ' && args[2] === 0) args[2] = null;
+  return { pagina: dest.get(0).toString(), vorm, args };
 }
+
+const DOEL_GETALLEN = { XYZ: 3, Fit: 0, FitB: 0, FitH: 1, FitBH: 1, FitV: 1, FitBV: 1, FitR: 4 };
 
 function kleurVan(ctx, item) {
   const c = ctx.lookup(item.get(N('C')));
@@ -864,7 +877,7 @@ function itemsGelijk(ctx, a, b, diepte = 0) {
     const x = ka[i]; const y = kb[i];
     if (tekstVan(ctx, x) !== tekstVan(ctx, y)) return false;
     const dx = doelVan(ctx, x); const dy = doelVan(ctx, y);
-    if (!dx || !dy || dx.pagina !== dy.pagina || dx.left !== dy.left || dx.top !== dy.top || dx.zoom !== dy.zoom) return false;
+    if (!dx || !dy || dx.pagina !== dy.pagina || dx.vorm !== dy.vorm || dx.args.some((v, j) => v !== dy.args[j])) return false;
     const fx = ctx.lookup(x.get(N('F'))); const fy = ctx.lookup(y.get(N('F')));
     if ((fx instanceof PDFNumber ? fx.asNumber() & 3 : 0) !== (fy instanceof PDFNumber ? fy.asNumber() & 3 : 0)) return false;
     const cx = kleurVan(ctx, x); const cy = kleurVan(ctx, y);

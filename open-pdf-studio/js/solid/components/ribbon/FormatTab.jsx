@@ -1,3 +1,4 @@
+import { GEOMETRIC_LINE_STYLES, supportsGeometricLineStyle, canApplyLineStyle } from '../../../annotations/geometric-line-styles.js';
 import { For, Show, createSignal, onMount, onCleanup } from 'solid-js';
 import RibbonGroup from './RibbonGroup.jsx';
 import AdaptiveGroups from './AdaptiveGroups.jsx';
@@ -7,6 +8,7 @@ import LayerField from '../properties-panel/LayerField.jsx';
 import { selectieLaagKeuze } from '../../../annotations/laag-keuze.js';
 import { layersVersion } from '../../stores/annotationLayersStore.js';
 import {
+  textColor, hasTextColor, setFormatTextColor,
   fillColor, strokeColor, fmtLineWidth, opacity, fillOpacity, aparteVulDekking, hasFill, borderStyle, blendMode,
   arrowStart, arrowEnd, isLocked, isSingleSymbolStamp,
   STYLE_DEFS, applyToSelected, zetOpmaak, opmaakVoorNieuw, opmaakOndersteunt,
@@ -16,6 +18,8 @@ import {
   applyStylePresetById, copyStyleFromSelection, pasteStyleToSelection, copiedStyle,
 } from '../../stores/stylePresetsStore.js';
 import { openSymbolTypeEditor } from '../../stores/symbolEditStore.js';
+import { startStylePainter } from '../../../tools/tools/style-painter-tool.js';
+import { setAsDefaultStyle } from '../../../core/preferences.js';
 import { state, getActiveDocument } from '../../../core/state.js';
 import { showProperties, showMultiSelectionProperties, closePropertiesPanel } from '../../../ui/panels/properties-panel.js';
 import { setPanelVisible } from '../../stores/propertiesStore.js';
@@ -86,6 +90,10 @@ export default function FormatTab() {
   const { t } = useTranslation('ribbon');
   const { t: tc } = useTranslation('common');
   const { t: tp } = useTranslation('properties');
+  const { t: tContext } = useTranslation('context');
+  const geometricStylesAvailable = () => invoegen()
+    ? supportsGeometricLineStyle(state.currentTool)
+    : layerSelection().length > 0 && layerSelection().every(a => supportsGeometricLineStyle(a.type));
   const layerSelection = () => getActiveDocument()?.selectedAnnotations || [];
   // Laag van de selectie (#865), met dezelfde keuzelijst als Eigenschappen.
   const selectionLayer = () => {
@@ -266,6 +274,34 @@ export default function FormatTab() {
           </div>
         </RibbonGroup>
 
+        <Show when={hasTextColor()}>
+          <RibbonGroup label={tp('textFormat.title')}>
+            <div class="ribbon-btn-stack">
+              <ColorPickerButton
+                id="fmt-text-color"
+                title={tp('textFormat.textColor')}
+                label={tp('textFormat.textColor')}
+                iconSvg={`<svg viewBox="0 0 18 18"><text x="4" y="12" fill="currentColor" font-size="14">T</text><rect x="2" y="14" width="14" height="3" fill="${textColor()}"/></svg>`}
+                dropdownId="fmt-text-dropdown"
+                paletteId="fmt-text-palette"
+                showNoneButton={false}
+                disabled={isLocked()}
+                currentColor={textColor()}
+                onColorSelect={setFormatTextColor}
+                onCustom={setFormatTextColor}
+              />
+              <button class="ribbon-row-btn" id="fmt-text-default"
+                disabled={invoegen() || isLocked() || layerSelection().length !== 1}
+                onClick={() => {
+                  const selected = layerSelection();
+                  if (selected.length === 1 && !selected[0].locked) setAsDefaultStyle(selected[0]);
+                }}>
+                {tContext('annotation.setAsDefaultStyle')}
+              </button>
+            </div>
+          </RibbonGroup>
+        </Show>
+
         <RibbonGroup label="">
           <div class="ribbon-form-grid ribbon-form-grid-2col">
             <div class="ribbon-form-row">
@@ -287,11 +323,14 @@ export default function FormatTab() {
                 disabled={nietOndersteund('borderStyle')}
                 onChange={(e) => {
                   const stijl = e.target.value;
-                  zetOpmaak({ borderStyle: stijl }, ann => { ann.borderStyle = stijl; });
+                  zetOpmaak({ borderStyle: stijl }, ann => { if (canApplyLineStyle(ann.type, stijl)) ann.borderStyle = stijl; });
                 }}>
                 <option value="solid">{tc('solid')}</option>
                 <option value="dashed">{tc('dashed')}</option>
                 <option value="dotted">{tc('dotted')}</option>
+                <Show when={geometricStylesAvailable()}><For each={GEOMETRIC_LINE_STYLES}>{style =>
+                  <option value={style}>{tp(`linePatterns.${style}`)}</option>
+                }</For></Show>
               </select>
             </div>
             <div class="ribbon-form-row">
@@ -414,6 +453,11 @@ export default function FormatTab() {
                 <svg class="dropdown-arrow" viewBox="0 0 8 5"><path d="M0 0l4 4 4-4z" fill="currentColor"/></svg>
               </button>
               <div class={`ribbon-menu-dropdown${toolsOpen() ? ' show' : ''}`} id="fmt-style-tools-menu" ref={toolsMenuRef}>
+                <button class="ribbon-menu-item" title={tp('stylePresets.stylePainterHint')}
+                  disabled={!getActiveDocument()?.selectedAnnotations?.length}
+                  onClick={() => { startStylePainter(); setToolsOpen(false); }}>
+                  {tp('stylePresets.stylePainter')}
+                </button>
                 <button class="ribbon-menu-item"
                   onClick={() => { copyStyleFromSelection(); setToolsOpen(false); }}>
                   {tp('stylePresets.copyStyle')}

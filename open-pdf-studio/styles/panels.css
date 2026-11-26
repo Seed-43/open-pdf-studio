@@ -290,6 +290,31 @@
   overflow: hidden;
 }
 
+/* Statuskolom in de lijst met markeringen (#1076). */
+.annotation-list-status {
+  flex: 0 0 76px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--theme-panel-header-text);
+}
+
+.annotation-list-status-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--theme-panel-border);
+}
+
+.annotation-list-status-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .annotation-list-info .annotation-list-type {
   font-size: 12px;
   font-weight: 500;
@@ -745,6 +770,24 @@
   color: #333;
   box-sizing: border-box;
   margin-bottom: 12px;
+}
+
+/* Bestemming van de bladwijzer (#1157) */
+.bookmark-dialog-body select.bookmark-dialog-dest {
+  width: 100%;
+  padding: 3px 4px;
+  font-size: 12px;
+  border: 1px solid #d4d4d4;
+  border-radius: 0;
+  background: #fff;
+  color: #333;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+}
+
+.bookmark-dialog-body select.bookmark-dialog-dest:focus {
+  outline: none;
+  border-color: #0078d4;
 }
 
 .bookmark-dialog-body input[type="text"]:focus,
@@ -1565,6 +1608,14 @@
    Measurements Panel
    ═══════════════════════════════════════ */
 
+/* The sections scroll as a whole inside the panel (#1155); .left-panel-content
+   itself clips, so every panel needs a scrolling child like this one. */
+.measurements-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .measurements-section {
   border-bottom: 1px solid var(--theme-panel-border);
 }
@@ -1700,6 +1751,15 @@
 }
 
 /* ── Staten / Schedules-paneel (issue #277) ───────────────────────── */
+/* De lijst met staten schuift als geheel (#1155): .left-panel-content knipt
+   af, dus zonder deze schuivende laag waren rijen onder de paneelrand
+   onbereikbaar. Kop en toevoegbalk blijven erboven staan. */
+.schedules-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .schedules-add {
   display: flex;
   gap: 4px;
@@ -1752,8 +1812,27 @@
   gap: 6px;
   padding: 4px 8px 4px 6px;
   font-size: 11px;
-  cursor: grab;
+  cursor: default;
+  user-select: none;
+  position: relative;
   border-top: 1px solid var(--theme-panel-border);
+}
+
+.schedules-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100000;
+  max-width: 240px;
+  padding: 3px 8px;
+  overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--theme-text, #333);
+  background: var(--theme-panel-bg, #fff);
+  border: 1px solid var(--theme-border, #d4d4d4);
+  pointer-events: none;
 }
 
 .schedules-item:hover {
@@ -1798,8 +1877,30 @@
   opacity: 0;
 }
 
-.schedules-item:hover .schedules-item-btn {
+.schedules-item:hover .schedules-item-btn,
+.schedules-item:focus-within .schedules-item-btn {
   opacity: 1;
+}
+
+.schedules-actions {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
+  background: var(--theme-panel-tab-hover, #e8e8e8);
+}
+
+.schedules-item:hover .schedules-actions,
+.schedules-item:focus-within .schedules-actions {
+  display: flex;
+}
+
+.schedules-item.schedules-editing .schedules-actions {
+  display: none;
 }
 
 .schedules-item-btn:hover {
@@ -1822,10 +1923,14 @@
 }
 
 /* Inline voorbeeld-tabel (staten-paneel) met thumbnails */
+/* Een lang voorbeeld schuift zelf, met de kopregel vast in beeld (#1155),
+   zodat de staten eronder bereikbaar blijven. */
 .schedules-preview {
-  padding: 4px 6px 8px;
-  overflow-x: auto;
-  background: var(--theme-panel-bg, #fff);
+  padding: 0 6px 8px;
+  margin-top: 4px;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--theme-panel-bg);
 }
 
 .schedules-preview-table {
@@ -1843,21 +1948,29 @@
   vertical-align: middle;
 }
 .schedules-preview-table th {
-  background: var(--theme-panel-tab-bg, #f0f0f0);
+  background: var(--theme-panel-tab-bg);
   font-weight: 600;
+}
+/* Vaste kopregel: dekkende themakleur, en een lijn als schaduw omdat de
+   samengevoegde celranden niet met een vastgezette cel meeschuiven. */
+.schedules-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-shadow: inset 0 1px 0 var(--theme-panel-border), inset 0 -1px 0 var(--theme-panel-border);
 }
 .schedules-preview-table .sp-num { text-align: right; }
 .schedules-preview-table .sp-group td {
-  background: #eef2f7;
+  background: var(--theme-panel-tab-bg);
   font-weight: 600;
 }
 .schedules-preview-table .sp-count { color: var(--theme-text-secondary, #888); font-weight: 400; }
 .schedules-preview-table .sp-total td {
-  background: var(--theme-panel-tab-bg, #f4f4f4);
+  background: var(--theme-panel-tab-bg);
   font-weight: 600;
 }
 .schedules-preview-table .sp-grand td {
-  background: var(--theme-panel-tab-hover, #e6e6e6);
+  background: var(--theme-panel-tab-hover);
 }
 .sp-thumb {
   display: block;
@@ -2165,3 +2278,49 @@
   font: inherit;
   cursor: default;
 }
+
+/* Stamp palette (left panel): stays open while stamps are placed. */
+.stamps-palette {
+  padding: 6px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.stamps-palette-hint {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--theme-text-secondary, #666);
+}
+.stamps-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+}
+.stamps-palette-builtin {
+  border: 2px solid;
+  background: transparent;
+  padding: 6px 4px;
+  font-weight: bold;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-align: center;
+  border-radius: 0;
+}
+.stamps-palette-builtin:hover { background: var(--theme-hover, #e5f1fb); }
+.stamps-palette-section {
+  margin: 10px 0 4px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--theme-border, #d4d4d4);
+  font-weight: 600;
+  font-size: 12px;
+}
+.stamps-palette-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+}
+.stamps-palette-chosen {
+  outline: 2px solid var(--theme-accent, #0078d4);
+  outline-offset: -2px;
+}
+.stamps-palette-btn { margin-top: 8px; width: 100%; }

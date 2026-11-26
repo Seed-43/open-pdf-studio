@@ -1,6 +1,8 @@
-import { PDFName, PDFArray } from 'pdf-lib';
+import { pdfjsBronnen } from '../../core/basis-url.js';
+import { PDFName, PDFArray, PDFDocument, PDFObjectCopier, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { pdfNum, inflateBytes } from './pdf-helpers.js';
 import { findImageAnnotationSources, findImageForAnnotation } from './annotation-image-sources.mjs';
+import { stempelUitsnede } from './stempel-beeld-rust.js';
 
 // Hybrid stamp image extraction. Tries to extract each stamp via pdf-lib's
 // XObject reader first (clean — never bakes in overlapping annotations),
@@ -16,7 +18,7 @@ import { findImageAnnotationSources, findImageForAnnotation } from './annotation
 // the overlapping annotation's pixels appear glued to the stamp and travel
 // with it. The bake-in happens because page.render() with annotationMode:1
 // rasterizes ALL annotations onto the temp canvas before cropping.
-export async function extractStampImagesHybrid(page, viewport, stampAnnots, pageNum, pdfLibDoc) {
+export async function extractStampImagesHybrid(page, viewport, stampAnnots, pageNum, pdfLibDoc, workerRender = null) {
   if (stampAnnots.length === 0 && !pdfLibDoc) return new Map();
 
   // First pass: pdf-lib extraction (clean, no bake-in)
@@ -42,7 +44,7 @@ export async function extractStampImagesHybrid(page, viewport, stampAnnots, page
   // for stamps with drawn appearance content).
   if (missing.length > 0) {
     try {
-      const fallbackMap = await extractStampImagesViaPdfJs(page, viewport, missing);
+      const fallbackMap = await extractStampImagesViaPdfJs(page, viewport, missing, { pageNum, workerRender });
       for (const [k, v] of fallbackMap) {
         imageMap.set(k, v);
       }
@@ -62,7 +64,7 @@ export async function extractStampImagesHybrid(page, viewport, stampAnnots, page
 // bounding box because PDF.js renders all annotations together. Prefer
 // extractStampImagesHybrid() which uses pdf-lib first and falls back here
 // only when pdf-lib can't decode a stamp's appearance.
-export async function extractStampImagesViaPdfJs(page, viewport, stampAnnots) {
+export async function extractStampImagesViaPdfJs(page, viewport, stampAnnots, { pageNum = 0, workerRender = null } = {}) {
   const imageMap = new Map();
   if (stampAnnots.length === 0) return imageMap;
 
@@ -89,14 +91,39 @@ export async function extractStampImagesViaPdfJs(page, viewport, stampAnnots) {
     // Canvas pixel size must EXACTLY match viewport dimensions.
     // Do NOT apply DPR scaling — it causes crop coordinate mismatch (tiled images).
     const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = Math.floor(hiResViewport.width);
-    tempCanvas.height = Math.floor(hiResViewport.height);
+    // Where the canvas starts on the page, in pixels of the whole-page render.
+    let vanafX = 0, vanafY = 0;
 
-    await page.render({
-      canvasContext: tempCanvas.getContext('2d'),
-      viewport: hiResViewport,
-      annotationMode: 1,
-    }).promise;
+    // Desktop: the PDFium worker renders only the part of the page the stamps
+    // are on, off the interface thread (stempel-beeld-rust.js). Null = PDF.js.
+    let viaWorker = false;
+    if (workerRender && pageNum > 0) {
+      const deel = stempelUitsnede(stampAnnots.map((stamp) => {
+        const [x1, y1] = hiResViewport.convertToViewportPoint(stamp.rect[0], stamp.rect[1]);
+        const [x2, y2] = hiResViewport.convertToViewportPoint(stamp.rect[2], stamp.rect[3]);
+        return [x1, y1, x2, y2];
+      }), Math.floor(hiResViewport.width), Math.floor(hiResViewport.height));
+      if (!deel) return imageMap;
+      const gebied = await workerRender(pageNum, hiResScale, deel);
+      if (gebied) {
+        tempCanvas.width = gebied.width;
+        tempCanvas.height = gebied.height;
+        tempCanvas.getContext('2d').putImageData(new ImageData(gebied.rgba, gebied.width, gebied.height), 0, 0);
+        vanafX = deel.x;
+        vanafY = deel.y;
+        viaWorker = true;
+      }
+    }
+    if (!viaWorker) {
+      tempCanvas.width = Math.floor(hiResViewport.width);
+      tempCanvas.height = Math.floor(hiResViewport.height);
+
+      await page.render({
+        canvasContext: tempCanvas.getContext('2d'),
+        viewport: hiResViewport,
+        annotationMode: 1,
+      }).promise;
+    }
 
     // Crop each stamp's region from the high-res rendered canvas
     for (const stamp of stampAnnots) {
@@ -105,8 +132,8 @@ export async function extractStampImagesViaPdfJs(page, viewport, stampAnnots) {
       const [vx1, vy1] = hiResViewport.convertToViewportPoint(rect[0], rect[1]);
       const [vx2, vy2] = hiResViewport.convertToViewportPoint(rect[2], rect[3]);
 
-      const cropX = Math.round(Math.min(vx1, vx2));
-      const cropY = Math.round(Math.min(vy1, vy2));
+      const cropX = Math.round(Math.min(vx1, vx2)) - vanafX;
+      const cropY = Math.round(Math.min(vy1, vy2)) - vanafY;
       const cropW = Math.round(Math.abs(vx2 - vx1));
       const cropH = Math.round(Math.abs(vy2 - vy1));
 
@@ -169,11 +196,18 @@ export async function extractStampImages(pageNum, pdfDoc, { decodeer = extractIm
   try {
     const context = pdfDoc.context;
     for (const source of findImageAnnotationSources(pageNum, pdfDoc)) {
+      const key = source.annotationId ? `id:${source.annotationId}` : `rect:${source.rectKey}`;
+      if (source.kind === 'stamp' && samengesteldeStempel(context, source)) {
+        try {
+          const dataUrl = await renderStempel(pdfDoc, pageNum, source);
+          imageMap.set(key, { kind: source.kind, dataUrl, space: 'visual', source: 'render' });
+        } catch (e) {
+          console.warn('[image-extraction] Stamp appearance render failed:', e);
+        }
+        continue;
+      }
       const dataUrl = await decodeer(context, source.stream);
       if (dataUrl) {
-        const key = source.annotationId
-          ? `id:${source.annotationId}`
-          : `rect:${source.rectKey}`;
         // In welke ruimte staan deze rauwe XObject-pixels?
         // - Appearance ZONDER rotatie-cm: de pixels liggen zoals de AP ze in
         //   ongedraaide PDF-ruimte tekent → space:'pdf'. De saver schrijft ze
@@ -195,6 +229,73 @@ export async function extractStampImages(pageNum, pdfDoc, { decodeer = extractIm
   }
 
   return imageMap;
+}
+
+// A bitmap is the editable source only when the form paints that image alone.
+// App tint is deliberately editable and is applied over the source on screen.
+function samengesteldeStempel(context, source) {
+  const form = source.stream;
+  const resources = form.dict?.lookup(PDFName.of('Resources'));
+  const xobjects = resources?.lookup?.(PDFName.of('XObject'));
+  const entries = xobjects?.entries?.() ?? [];
+  if (!entries.length) return false;
+  if (entries.length !== 1) return true;
+  const [name, ref] = entries[0];
+  if (String(context.lookup(ref)?.dict?.get(PDFName.of('Subtype'))) !== '/Image') return true;
+  if (source.editableTint) return false;
+  try {
+    const bytes = form instanceof PDFRawStream ? decodePDFRawStream(form).decode() : form.getContents();
+    const tokens = new TextDecoder().decode(bytes).replace(/%[^\r\n]*/g, '').trim().split(/\s+/);
+    let draws = 0;
+    for (const [i, token] of tokens.entries()) {
+      if (token === 'Do') {
+        if (tokens[i - 1] !== String(name) || ++draws > 1) return true;
+      } else if (!/^(?:[+-]?[\d.]+|q|Q|cm|re|W\*?|n|gs|\/[^\s]+)$/.test(token)) {
+        return true;
+      }
+    }
+    return draws !== 1;
+  } catch {
+    return true;
+  }
+}
+
+// Give the PDF renderer the complete form and all its reachable resources.
+// A blank stamp-sized page preserves transparent areas even over other marks.
+async function stempelPagina(pdfDoc, pageNum, source) {
+  const [x1, y1, x2, y2] = source.rectKey.split(',').map(Number);
+  const width = Math.abs(x2 - x1), height = Math.abs(y2 - y1);
+  if (!(width > 0 && height > 0)) throw new Error('Empty stamp rectangle');
+  const isolated = await PDFDocument.create();
+  const page = isolated.addPage([width, height]);
+  page.setRotation(pdfDoc.getPage(pageNum - 1).getRotation());
+  const ctx = isolated.context;
+  const form = PDFObjectCopier.for(pdfDoc.context, ctx).copy(source.stream);
+  const annotation = ctx.obj({
+    Type: 'Annot', Subtype: 'Stamp', Rect: [0, 0, width, height],
+    AP: { N: ctx.register(form) }, F: 4,
+  });
+  page.node.addAnnot(ctx.register(annotation));
+  return isolated.save();
+}
+
+async function renderStempel(pdfDoc, pageNum, source) {
+  const { getDocument } = await import('pdfjs-dist');
+  const task = getDocument({ data: await stempelPagina(pdfDoc, pageNum, source), ...pdfjsBronnen(), isEvalSupported: false });
+  try {
+    const page = await (await task.promise).getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, 8192 / Math.max(base.width, base.height), Math.sqrt(20000000 / (base.width * base.height)));
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(viewport.width));
+    canvas.height = Math.max(1, Math.ceil(viewport.height));
+    // Passing the context explicitly keeps PDF.js from requesting an opaque canvas.
+    await page.render({ canvas: null, canvasContext: canvas.getContext('2d'), viewport, background: 'rgba(0,0,0,0)' }).promise;
+    return canvas.toDataURL('image/png');
+  } finally {
+    await task.destroy();
+  }
 }
 
 // Extract the first image from a Form XObject's resources

@@ -1,29 +1,20 @@
+import { meetPunt } from '../../annotations/meet-punt.js';
+export { meetPunt };
 import { PDFName } from 'pdf-lib';
 import { pixelsPerUnitFor, userUnitVanPagina } from '../../annotations/scale-region-scale.js';
 import { schaalgebiedenOpPagina, schaalOpPuntUitBronnen, verzamelSchaalBronnen } from '../../annotations/schaal-op-punt.js';
 import { lengteEenheid } from '../../annotations/vlak-zijden.js';
 import { pdfTextString } from './pdf-text.js';
+import { opmaakVanMaat, getalopmaakVoorBestand, maatEenheid } from '../../core/maat-opmaak.js';
+import { isImperialeLengte } from '../../core/voet-inch.js';
+import { oppervlakteEenheid } from '../../annotations/oppervlakte-eenheid.js';
+import { omrekenFactor } from '../../quantities/eenheid-omrekening.js';
 
 // Het /Measure-woordenboek (ISO 32000-1, 12.9) van de metingen van de app:
 // maat (/Line /IT /LineDimension), omtrekmaat (/PolyLine /IT
 // /PolyLineDimension) en meetvlak (/Polygon /IT /PolygonDimension). Andere
 // programma's lezen hun schaal, eenheid en afronding hieruit; de waarde
 // zelf staat als tekst in /Contents (meetContents hieronder).
-
-/**
- * Het punt waar de meting haar schaal opzoekt, zoals het meetgereedschap:
- * het midden van een maat, het zwaartepunt van de punten van een omtrekmaat
- * of meetvlak (calculatePerimeter en calculateArea in measurement.js).
- */
-export function meetPunt(ann) {
-  const punten = Array.isArray(ann?.points) ? ann.points : null;
-  if (punten && punten.length > 0 && ann.startX === undefined) {
-    let x = 0, y = 0;
-    for (const p of punten) { x += p.x; y += p.y; }
-    return { x: x / punten.length, y: y / punten.length };
-  }
-  return { x: (ann.startX + ann.endX) / 2, y: (ann.startY + ann.endY) / 2 };
-}
 
 /**
  * Resolve the same scale at the measuring point that the drawing tool uses.
@@ -38,6 +29,7 @@ export function dimensionMeasure(ann, doc, preferences = {}, sources = verzamelS
   let scale = Number(ann.measureScale);
   let unit = lengteEenheid(ann.measureUnit) || 'mm';
   const inherited = !Number.isFinite(scale) || scale <= 0;
+  let viewportOpmaak = null;
   if (inherited) {
     const region = schaalgebiedenOpPagina(sources, page).find(r =>
       x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height);
@@ -49,11 +41,17 @@ export function dimensionMeasure(ann, doc, preferences = {}, sources = verzamelS
       : fallback?.pixelsPerUnit > 0 ? fallback : { pixelsPerUnit: 1, unit: 'mm' };
     scale = 1 / effective.pixelsPerUnit;
     unit = effective.unit || 'mm';
+    viewportOpmaak = resolved?.opmaak || null;
   }
   const requestedPrecision = Number(ann.measurePrecision);
   const precision = Number.isInteger(requestedPrecision) && requestedPrecision >= 0 && requestedPrecision <= 15
     ? requestedPrecision : unit === 'mm' ? 0 : 2;
-  return { scale, unit, precision, inherited };
+  const meting = { scale, unit, precision, inherited };
+  // Getalopmaak (core/maat-opmaak.js) voor writeDimensionMeasure: eigen breuk,
+  // eigen decimalen, of die van de viewport van de pagina. Niet opsombaar,
+  // zodat de uitkomst voor bestaande aanroepers gelijk blijft.
+  Object.defineProperty(meting, 'opmaak', { value: opmaakVanMaat(ann, viewportOpmaak, { eigenSchaal: !inherited }), enumerable: false });
+  return meting;
 }
 
 /**
@@ -61,7 +59,13 @@ export function dimensionMeasure(ann, doc, preferences = {}, sources = verzamelS
  * waarin de app de oppervlakte toont (formatMeasurement: mm² wordt m²),
  * zodat een andere lezer dezelfde waarde toont als /Contents.
  */
-export function oppervlakteFormaat(unit) {
+export function oppervlakteFormaat(unit, weergave) {
+  // Een eigen weergave-eenheid (acres, hectares, ..., #1129): de factor van
+  // het kwadraat van de lengte-eenheid naar die eenheid. Zonder vaste
+  // verhouding (pixels) blijft het kwadraat staan.
+  const doel = oppervlakteEenheid(weergave);
+  const factor = doel ? omrekenFactor(`${unit}²`, doel) : null;
+  if (factor != null) return { C: factor, U: doel };
   if (unit === 'mm') return { C: 1e-6, U: 'm²' };
   return { C: 1, U: `${unit}²` };
 }
@@ -79,8 +83,9 @@ export function oppervlakteFormaat(unit) {
  * OPS_ScaleInherited, so the app keeps following the page scale after
  * reopening the file instead of freezing it on the measurement.
  *
- * `opties.vlak`: een meetvlak; /A in de eenheid van het label, met de
- * afronding van het meetvlak (standaard twee decimalen).
+ * `opties.vlak`: een meetvlak; /A in de eenheid van het label (ook acres of
+ * hectares, measureAreaUnit), met de afronding van het meetvlak (standaard
+ * twee decimalen). De lader leest de weergave-eenheid uit /A terug.
  */
 export function writeDimensionMeasure(annotDict, context, ann, doc, preferences, sources, opties = {}) {
   const meting = dimensionMeasure(ann, doc, preferences, sources);
@@ -89,16 +94,24 @@ export function writeDimensionMeasure(annotDict, context, ann, doc, preferences,
   let area = { C: 1, U: `${unit}²` };
   let areaDenominator = denominator;
   if (opties.vlak) {
-    area = oppervlakteFormaat(unit);
+    area = oppervlakteFormaat(unit, ann.measureAreaUnit);
     const eigen = Number(ann.measurePrecision);
     areaDenominator = 10 ** (Number.isInteger(eigen) && eigen >= 0 && eigen <= 9 ? eigen : 2);
   }
+  // Voet-inch met een breuk: voet → inch met /F /F (PDF 32000-1, 12.9.2),
+  // zoals een andere lezer hem dan ook toont. Anders decimaal.
+  const breuk = !opties.vlak && meting.opmaak?.fractie && isImperialeLengte(maatEenheid(unit));
+  const dReeks = breuk
+    ? getalopmaakVoorBestand(unit, meting.opmaak).map((f) => context.obj({
+      C: f.C, D: f.D, F: PDFName.of(f.F), FD: true, U: pdfTextString(f.U), SS: pdfTextString(f.SS ?? ''),
+    }))
+    : [context.obj({ C: 1, D: denominator, U: pdfTextString(unit) })];
   annotDict.set(PDFName.of('Measure'), context.obj({
     Type: PDFName.of('Measure'),
     Subtype: PDFName.of('RL'),
     R: pdfTextString(`1 pt = ${scale} ${unit}`),
     X: context.obj([context.obj({ C: scale, U: pdfTextString(unit) })]),
-    D: context.obj([context.obj({ C: 1, D: denominator, U: pdfTextString(unit) })]),
+    D: context.obj(dReeks),
     A: context.obj([context.obj({ C: area.C, D: areaDenominator, U: pdfTextString(area.U) })]),
   }));
   if (inherited) annotDict.set(PDFName.of('OPS_ScaleInherited'), context.obj(true));

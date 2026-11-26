@@ -42,6 +42,8 @@ jobs:
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1' # 1.100 breaks tauri-build 2.6.2 (build-dir layout)
 
       - name: Install Rust targets (macOS universal)
         if: matrix.platform == 'macos-26'
@@ -83,6 +85,9 @@ jobs:
           OPS_UNICODE_FONT_DIR: ${{ runner.temp }}/ops-unicode-fonts
         run: node scripts/prepare-unicode-fonts.mjs
 
+      - name: Test native PNG embedding
+        run: cargo test --locked -p open-pdf-image
+
       - name: Run unit tests
         env:
           OPS_UNICODE_FONT_DIR: ${{ runner.temp }}/ops-unicode-fonts
@@ -100,6 +105,117 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:hosted-bridge
+
+      - name: Install Chromium for PDF regression tests (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: npx playwright install chromium
+
+      - name: Test overlapping zoom renders and saved annotation dates
+        run: |
+          node scripts/test-pdfjs-zoom-browser.mjs
+          node scripts/test-annotation-dates-browser.mjs
+
+      - name: Test embedded PDF scale override (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-pdf-scale-override-browser.mjs
+
+      - name: Test pdf-lib XRef rejection and save recovery (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          node scripts/pdf-lib-xref-browser.mjs
+          node scripts/test-classic-xref-browser.mjs
+
+      - name: Test drawing toolbar recovery (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-drawing-toolbar-browser.mjs
+
+      - name: Test textbox colour and defaults (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-text-color-browser.mjs
+
+      - name: Test high-contrast palette and feedback (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-high-contrast-browser.mjs
+
+      - name: Test MCP closed perimeter and PDF save (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-mcp-perimeter-browser.mjs
+
+      - name: Test MCP document screenshot in both views (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-mcp-screenshot-browser.mjs
+
+      - name: Test new document from a blank page and from a template (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-blank-template-browser.mjs
+
+      - name: Test merging PDFs through the Merge dialog (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-merge-pdfs-browser.mjs
+
+      - name: Test parametric symbol picker (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-parametric-picker-browser.mjs
+
+      - name: Test PDF link views and delayed navigation (Linux)
+        if: runner.os == 'Linux'
+        working-directory: open-pdf-studio
+        run: node scripts/test-link-view-browser.mjs
+
+      - name: Test Space pan and Ctrl-wheel zoom (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-space-pan-browser.mjs
+
+      - name: Test startup tool preference (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-startup-tool-browser.mjs
+
+      - name: Test presentation view (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-presentation-browser.mjs
+
+      - name: Test Hand tool click and rectangle zoom (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-hand-zoom-browser.mjs
+
+      - name: Test dragging on a number field (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-drag-number-browser.mjs
+
+      - name: Test Bezier segments on polylines and polygons (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-bezier-editing-browser.mjs
+
+      - name: Test compare wheel isolation (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-compare-wheel-browser.mjs
+
+      - name: Test tab switch across view modes (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-tab-view-mode-browser.mjs
+
+      - name: Test right mouse button pan preference (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-right-button-pan-browser.mjs
+
+      - name: Text highlight blending regression
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-highlight-blending-browser.mjs
+
+      - name: Test deleted comment popup lifecycle (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-comment-popup-browser.mjs
+
+      - name: Test compact save and print controls (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-save-print-ui-browser.mjs
+
+      - name: Test reverse font substitutions and save roundtrip (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-fontkit-reverse-browser.mjs
+
+      - name: Test Windows user updater configuration
+        run: node --test scripts/windows-user-update.test.mjs
 
       - name: Run Linux release regression tests
         run: node --test scripts/linux-release-config.test.mjs
@@ -164,6 +280,11 @@ jobs:
         if: matrix.platform == 'windows-latest'
         run: npm run tauri build -- --no-bundle
 
+      - name: Test Windows duplex buffer handling (no print jobs)
+        if: matrix.platform == 'windows-latest'
+        working-directory: .
+        run: cargo test --locked --manifest-path open-pdf-studio/scripts/print-native-tests/Cargo.toml print_devmode::tests::duplex_keeps_paper_orientation_copies_and_driver_data -- --exact
+
       # Tauri 2.10 downloads its own, older linuxdeploy build, which ignores
       # LINUXDEPLOY_EXCLUDED_LIBRARIES, so the display stack ended up in the
       # AppImage anyway (issue #362). Tauri only downloads when the file is not
@@ -187,6 +308,28 @@ jobs:
 
       # The binary must not need a distro-specific libtesseract/liblept soname:
       # the .deb, the AppImage and repackagers such as the AUR use it as is (#620).
+      - name: Test duplex IPP and portal settings (no print jobs)
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: cargo test --release -p open-pdf-studio --lib duplex_reaches_ipp_and_portal_settings
+
+      - name: Test HTTP MCP notification responses (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: cargo test --release --locked -p open-pdf-studio --lib mcp_server::http_notification_tests
+
+      - name: Test MCP capture content and path diagnostics (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: cargo test --release -p open-pdf-studio --lib mcp_server::capture_result::tests
+
+      - name: Test interactive form background ownership (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: |
+          cargo test --release -p pdfium-worker render::tests -- --test-threads=1
+          cargo test --release -p open-pdf-studio --lib form_display_tests -- --test-threads=1
+
       - name: Verify no system OCR library dependency (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: bash scripts/linux-ocr-linkage-check.sh ../target/release/open-pdf-studio
@@ -347,6 +490,12 @@ jobs:
       - name: Hosted bundle under a strict CSP
         run: npm run test:hosted-csp
 
+      - name: Central review dialog lifecycle and access controls
+        run: node scripts/test-central-review-browser.mjs
+
+      - name: Central PDF snapshot and PDF/XFDF export
+        run: node scripts/test-central-review-pdf-browser.mjs
+
   # De Python-bibliotheek (#518): de gegenereerde laag loopt gelijk met
   # mcp-stdio/tools.json, de tests (tegen een nep-MCP-server, zonder app) slagen
   # op elk platform en sdist + wheel bouwen.
@@ -381,9 +530,83 @@ jobs:
         working-directory: python
         run: python -m unittest discover -s tests -t tests -v
 
+      - name: Install collaboration storage SDK
+        run: python -m pip install -r collaboration-server/requirements.txt
+
+      - name: Collaboration storage and HTTP tests
+        working-directory: collaboration-server
+        run: python -m unittest discover -s tests -v
+
+      - name: Collaboration event compatibility with Tauri
+        run: node collaboration-server/tests/review-compatibility.mjs
+
+      - name: Test production JS clients against SQLite
+        env:
+          PYTHON: python
+        run: node --test open-pdf-studio/js/review/central-review-integration.test.mjs
+
       - name: Build sdist and wheel
         shell: bash
         run: |
           cp LICENSE.md python/LICENSE.md
           python -m pip install --upgrade build
           python -m build python --outdir python/dist
+
+  collaboration-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build collaboration image locally (no publication)
+        run: docker build -t opds-review-test collaboration-server
+      - name: Smoke test production server and persistent volume
+        run: python3 collaboration-server/tests/container_smoke.py opds-review-test
+
+  collaboration-objectstore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: minio/minio
+          ref: 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+          path: .ci-minio
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.8'
+          cache-dependency-path: .ci-minio/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install collaboration dependencies
+        run: python -m pip install -r collaboration-server/requirements.txt
+      - name: Build pinned objectstore for local tests only
+        env:
+          GOTOOLCHAIN: local
+          GOMAXPROCS: '2'
+        run: go build -C .ci-minio -p 2 -o "$RUNNER_TEMP/opds-minio-test" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Build production native transport probe
+        run: cargo build --locked --manifest-path open-pdf-studio/scripts/review-native-tests/Cargo.toml
+      - name: Qualify real S3, native transport and joint offline restore
+        run: python collaboration-server/tests/objectstore_integration.py "$RUNNER_TEMP/opds-minio-test" open-pdf-studio/scripts/review-native-tests/target/debug/opds-review-native-tests
+
+
+  collaboration-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Test production central review transport
+        run: cargo test --locked --manifest-path open-pdf-studio/scripts/review-native-tests/Cargo.toml

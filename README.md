@@ -10,7 +10,7 @@
 [![CI](https://github.com/OpenAEC-Foundation/open-pdf-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenAEC-Foundation/open-pdf-studio/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue)](#license)
 [![Languages](https://img.shields.io/badge/languages-40-informational)](open-pdf-studio/js/i18n/locales/)
-[![MCP tools](https://img.shields.io/badge/MCP%20tools-94-informational)](mcp-stdio/tools.json)
+[![MCP tools](https://img.shields.io/badge/MCP%20tools-96-informational)](mcp-stdio/tools.json)
 
 ### [Try in your browser](https://open-pdf-studio.open-aec.com/) &nbsp;·&nbsp; [Download](https://github.com/OpenAEC-Foundation/open-pdf-studio/releases/latest)
 
@@ -38,6 +38,33 @@ Every release is on the [releases page](https://github.com/OpenAEC-Foundation/op
 | **Android** | `open-pdf-studio-release.apk` (64-bit ARM) |
 | **Other** | `open-pdf-studio.mcpb` (AI connection for MCP clients), `open-pdf-studio-web-<version>.tar.gz` (web version to host yourself), winget manifests, the Python library (`.whl` and `.tar.gz`) |
 
+### Downloads in numbers
+
+How often the installers on the releases page were downloaded.
+
+<!-- download-stats:start -->
+| Platform | All releases | Latest release | Share |
+|---|---:|---:|---:|
+| Windows | 26,905 | 875 | 60.4% |
+| macOS | 3,483 | 83 | 7.8% |
+| Linux | 7,386 | 162 | 16.6% |
+| Android | 6,800 | 144 | 15.3% |
+| **Total** | **44,574** | **1,264** | **100%** |
+
+```mermaid
+pie showData
+    title Installer downloads by platform
+    "Windows" : 26905
+    "macOS" : 3483
+    "Linux" : 7386
+    "Android" : 6800
+```
+
+Counted on 2026-11-17 over 89 releases; the latest is v2026.47.0. Only installers count, not the updates an installed copy fetches. The Snap Store, Flathub and the web version are not in these numbers.
+<!-- download-stats:end -->
+
+Update with `node open-pdf-studio/scripts/download-stats.mjs`.
+
 **Updates.** The Windows installers, the macOS app, the `.deb` and the AppImage check for updates and install them through the built-in updater, which only accepts updates signed with the project's update key. The snap updates through the Snap Store. The portable version and the Android app do not update themselves.
 
 **Signing.** The Windows installers and the program files they install are Authenticode-signed with Azure Trusted Signing; the release workflow installs the signed installer and checks every signature. The macOS app is signed with a Developer ID and notarized by Apple; the workflow checks it with `codesign`, `spctl` and `stapler`. From the first release after 2026.45.0 (the signing job came later), the `.deb`, the AppImage and the snap each have a detached OpenPGP signature (`.asc`) of the OpenAEC Foundation release key, fingerprint `13F6D414ADEE4ED4CD09AC60601D86C93C504D29`, and `SHA256SUMS` with `SHA256SUMS.asc` covers the Linux files; check them with `gpg --verify <file>.asc <file>` against [`docs/keys/openaec-signing-public-key.asc`](docs/keys/openaec-signing-public-key.asc) (see [docs/install-linux.md](docs/install-linux.md#verifying-the-download-openpgp)). The `.sig` files are the update signatures that the built-in updater checks. The Android APK is signed, but with a new key for every release (see [Current limitations](#current-limitations)). The portable zip and the web bundle come with a `.sha256` file.
@@ -49,7 +76,7 @@ Every release is on the [releases page](https://github.com/OpenAEC-Foundation/op
 - **Measure to scale at once.** A drawing that carries its own scale, such as a CAD plot or an imported DWG, measures correctly without calibrating.
 - **See what changed.** Compare two revisions side by side or on top of each other, with a list of every change.
 - **CAD in and out.** Import DWG and DXF as a vector PDF with layers and a measuring scale, and export a page back to DXF or DWG (desktop).
-- **Works with an AI assistant.** A local MCP server with 94 tools lets an assistant open, mark up, measure and save documents for you (desktop).
+- **Works with an AI assistant.** A local MCP server with 96 tools lets an assistant open, mark up, measure and save documents for you (desktop).
 - **Everywhere.** Windows, macOS, Linux, Android and the browser, in 40 languages.
 
 ## Screenshots
@@ -125,7 +152,7 @@ The same unit works as a `<open-pdf-studio src="…" scale="1:100">` element and
 
 ## MCP
 
-The desktop app has a built-in MCP server, so an AI assistant can work with your documents: open and save files, navigate, create and edit annotations, set the measuring scale, take off quantities, import and export CAD and print to a PDF file. It has 94 public tools.
+The desktop app has a built-in MCP server, so an AI assistant can work with your documents: open and save files, navigate, create and edit annotations, set the measuring scale, take off quantities, import and export CAD and print to a PDF file. It has 96 public tools.
 
 You stay in control. The server is on for a new installation and listens only on your own computer (`127.0.0.1`, port 9223); switch it off or change the port under Settings > General. The status bar shows when an assistant is connected and which tool it used last. `open-pdf-studio.mcpb` from the release installs the connection in MCP clients that support `.mcpb` bundles; [mcp-stdio/README.md](mcp-stdio/README.md) explains the bridge for other clients. A [Python library](docs/python-library.md) drives the same tools from a script.
 
@@ -158,6 +185,37 @@ Found something? [Open an issue](https://github.com/OpenAEC-Foundation/open-pdf-
 ## Under the hood
 
 The app is a [Tauri 2](https://tauri.app/) desktop app with a Rust back end and a [SolidJS](https://www.solidjs.com/) front end built with [Vite](https://vitejs.dev/). Pages render through a multi-process [PDFium](https://pdfium.googlesource.com/pdfium/) worker pool, off the UI thread and isolated from crashes, with progressive tiles for very large drawings; the browser and Android versions render with [PDF.js](https://mozilla.github.io/pdf.js/), which also provides the text layer. [pdf-lib](https://pdf-lib.js.org/) writes the PDF changes. The browser version is the same front end built without the Tauri shell. The licences of all components are in [LICENSING.md](LICENSING.md).
+
+### Rust and speed
+
+Heavy work moves from JavaScript to Rust step by step, each step with a parity test and a measurement. The chart shows the share of Rust in the project's own code over the last six months, and the measured time of a number of operations before and after they were optimised.
+
+![Left: the share of Rust in the own code grew from 16% in May to 28% in November 2026. Right: measured times before and after, from 1.7 to 38 times faster](docs/images/readme/code-and-speed.svg)
+
+The lines are counted on `main` at the middle of each month, without tests and vendored code. The times come from [docs/rust-stappen.md](docs/rust-stappen.md) and [docs/performance/](docs/performance/); they were measured in October and November 2026, each pair on the same machine. The app's own code grew fourfold in the same period, so the share says where new work lands, not that JavaScript shrank.
+
+### Code in numbers
+
+Lines of code in this repository, counted over the tracked files. Bundled third-party code and generated files are left out; Rust keeps its unit tests inside the source files.
+
+<!-- code-stats:start -->
+| Language | Source lines | Test lines | Total | Share |
+|---|---:|---:|---:|---:|
+| JavaScript / TypeScript | 316,143 | 136,426 | 452,569 | 80.7% |
+| Rust | 104,402 | 3,879 | 108,281 | 19.3% |
+| **Total** | **420,545** | **140,305** | **560,850** | **100%** |
+
+```mermaid
+pie showData
+    title Lines of code by language
+    "JavaScript / TypeScript (source)" : 316143
+    "JavaScript / TypeScript (tests)" : 136426
+    "Rust (source)" : 104402
+    "Rust (tests)" : 3879
+```
+<!-- code-stats:end -->
+
+Update with `node open-pdf-studio/scripts/code-stats.mjs`.
 
 ## Contributing
 

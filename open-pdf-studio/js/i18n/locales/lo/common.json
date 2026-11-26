@@ -17,6 +17,7 @@
   "dontShowAgain": "ບໍ່ຕ້ອງສະແດງອີກ",
   "none": "ບໍ່ມີ",
   "mixed": "ປະສົມ",
+  "dragToChange": "Drag to change",
   "export": "ສົ່ງອອກ",
   "import": "ນຳເຂົ້າ",
   "print": "ພິມ",
@@ -160,9 +161,13 @@
   "textEditMissingGlyphs": "ບໍ່ໄດ້ປ່ຽນຂໍ້ຄວາມ: ບໍ່ມີຟອນທີ່ໃຊ້ໄດ້ໃດມີຕົວອັກສອນເຫຼົ່ານີ້, ສະນັ້ນບໍ່ສາມາດບັນທຶກໄດ້: {{chars}}",
   "textEditMissingGlyphsLater": "ບໍ່ມີຟອນທີ່ໃຊ້ໄດ້ໃດມີຕົວອັກສອນເຫຼົ່ານີ້, ສະນັ້ນບໍ່ສາມາດບັນທຶກໄດ້: {{chars}}. ກະລຸນາປ່ຽນຂໍ້ຄວາມນີ້; ຈົນກວ່າຈະປ່ຽນ PDF ຈະບັນທຶກບໍ່ໄດ້.",
   "textEditMissingGlyphsSave": "ບໍ່ໄດ້ບັນທຶກ PDF: ຂໍ້ຄວາມທີ່ແກ້ໄຂມີຕົວອັກສອນທີ່ບໍ່ມີໃນຟອນທີ່ໃຊ້ໄດ້ໃດເລີຍ: {{chars}}. ກະລຸນາປ່ຽນຂໍ້ຄວາມນັ້ນແລ້ວບັນທຶກອີກຄັ້ງ.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "ສ້າງເອກະສານບໍ່ສຳເລັດ: {{error}}",
   "failedToReplacePage": "ປ່ຽນແທນໜ້າບໍ່ສຳເລັດ: {{error}}",
   "failedToMergeFile": "ຮວມໄຟລ໌ບໍ່ສຳເລັດ: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "ຊ່ວງໜ້າບໍ່ຖືກຕ້ອງ. ກະລຸນາປ້ອນໝາຍເລກໜ້າໃຫ້ຖືກຕ້ອງ.",
   "appName": "Open PDF Studio",
   "noDocuments": "ບໍ່ໄດ້ເລືອກ PDF",
@@ -260,6 +265,8 @@
     "openInSplitView": "ເປີດໃນມຸມມອງແບ່ງ",
     "openInNewWindow": "ເປີດໃນໜ້າຕ່າງໃໝ່",
     "closeTab": "ປິດແທັບ",
+    "closeOtherTabs": "ປິດແທັບອື່ນ",
+    "closeAllTabs": "ປິດທຸກແທັບ",
     "nextTab": "ແທັບຖັດໄປ",
     "previousTab": "ແທັບກ່ອນໜ້າ",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

@@ -24,7 +24,10 @@ import { selecteerRuimteVanTag } from '../../plattegrond/ruimte-selectie.js';
 import { redrawAnnotations, redrawContinuous } from '../../annotations/rendering.js';
 import { copyAnnotation, copyAnnotations, pasteFromClipboard, pasteAnnotationsInPlace, duplicateAnnotation } from '../../annotations/clipboard.js';
 import { cloneAnnotation } from '../../annotations/factory.js';
-import { verwijderVeelhoekHoekpunt, voegVeelhoekHoekpuntIn, VEELHOEK_MIN_PUNTEN } from '../../annotations/veelhoek-punten.js';
+import { voegVeelhoekHoekpuntIn } from '../../annotations/veelhoek-punten.js';
+import {
+  pasPadToe, isKrommeZijde, zetZijdeKrom, voegKnoopIn, verwijderKnoop, minKnopen,
+} from '../../annotations/curve-shape.js';
 import { commitAnnotationMutation, deleteAnnotationsWithUndo } from '../../annotations/mutations.js';
 import { expandCorrectionGroups } from '../../annotations/corrections/model.js';
 import { recordModify, recordBulkModify } from '../../core/undo-manager.js';
@@ -37,6 +40,7 @@ import { canSaveToToolSet, saveAnnotationToToolSet } from '../stores/toolSetsSto
 import { toolSetsIcon as toolSetsMenuIcon } from '../data/contextMenuIcons.js';
 import { setTool } from '../../tools/manager.js';
 import { alignAnnotations } from '../../annotations/smart-guides.js';
+import { fitBoxToText, tekstkadersInSelectie } from '../../annotations/alignment.js';
 import {
   resolveSysteem, paneelKey, setPaneelType, addSparing, rotToRaster,
   buildSysteemraster,
@@ -49,8 +53,9 @@ import { stramienSlotStatus, schakelStramienSlot, slotLabelSleutel } from '../..
 import { createDefaultPaneelTypen } from '../../annotations/systeem-typen.js';
 import { getSysteemTypeById } from '../../annotations/systeem-typen-registry.js';
 import { getSelectedText, clearTextSelection } from '../../text/text-selection.js';
+import { heeftTekstselectie } from '../../ui/panels/bladwijzer-plek.js';
 import { isPdfAReadOnly } from '../../pdf/loader.js';
-import { showCalibrationDialog } from '../../annotations/measurement.js';
+import { showCalibrationDialog, herberekenVlakMaat } from '../../annotations/measurement.js';
 import { openDialog } from '../stores/dialogStore.js';
 import { getSelectedPagesArray, formatPageRangeString, selectAllPages, clearPageSelection } from '../stores/panels/thumbnailStore.js';
 import { hiddenStatuses, toggleHiddenStatus } from '../stores/panels/annotationsStore.js';
@@ -74,6 +79,7 @@ import {
 import { sneltoetsVoor } from '../stores/keybindingStore.js';
 import { plaatsSubmenuVan } from './contextmenu-plaatsen.js';
 import { setStatusWithHistory } from '../../review/status-history.js';
+import { kiesbareStatussen, filterStatussen, statusNaam, statusLijst } from '../../review/status-sets.js';
 
 function redraw() {
   if (getActiveDocument()?.viewMode === 'continuous') {
@@ -193,13 +199,20 @@ function AnnotationMenuContent() {
     return dichtstbijzijndEind(a, { x: v.appX, y: v.appY });
   };
 
-  const statusItems = [
-    { key: 'None', label: () => t('annotation.statusNone') },
-    { key: 'Accepted', label: () => t('annotation.statusAccepted') },
-    { key: 'Cancelled', label: () => t('annotation.statusCancelled') },
-    { key: 'Completed', label: () => t('annotation.statusCompleted') },
-    { key: 'Rejected', label: () => t('annotation.statusRejected') },
-  ];
+  // De vaste en de eigen statussen (#1076, review/status-sets.js), opnieuw
+  // opgebouwd bij elk openen van het menu.
+  const statusItems = () => kiesbareStatussen(statusLijst(state.preferences)).map((s) => ({
+    key: s.key, label: () => statusNaam(s.key, statusLijst(state.preferences), t),
+  }));
+  // Het filter kent ook wat er verder in het document staat: een andere set,
+  // een verwijderde status of een status uit een ander programma.
+  const statusFilterItems = () => {
+    const anns = getActiveDocument()?.annotations || [];
+    const labels = new Map(anns.filter((a) => a?.statusLabel).map((a) => [String(a.status).toLowerCase(), a.statusLabel]));
+    return filterStatussen(statusLijst(state.preferences), anns.map((a) => a?.status)).map((key) => ({
+      key, label: () => statusNaam(key, statusLijst(state.preferences), t, labels.get(key)),
+    }));
+  };
 
   // Edit-contour vertex actions — only shown when right-clicking a vertex/edge
   // handle of the annotation that's currently in edit-contour mode.
@@ -224,28 +237,37 @@ function AnnotationMenuContent() {
     // er minstens drie), op een zijde komt er een hoekpunt bij, op de plek
     // van de klik.
     if (v.kind === 'veelhoekHoek' || v.kind === 'veelhoekZijde') {
-      const pasToe = (nieuw) => {
+      // Ook de polylijn (#1169); een zijde kan daarnaast een kromme worden
+      // (en terug). De bewerkingen staan in curve-shape.js.
+      const pasToe = (nieuw, hint = false) => {
         if (nieuw) {
           const before = cloneAnnotation(a);
-          Object.assign(a, nieuw);
+          pasPadToe(a, nieuw);
           a.modifiedAt = new Date().toISOString();
           recordModify(a.id, before, cloneAnnotation(a));
           redraw();
           showProperties(a);
+          if (hint) updateStatusMessage(t('contextMenu.curveHint'), 8000);
         }
         hideMenu();
       };
+      const krom = v.kind === 'veelhoekZijde' && isKrommeZijde(a, v.edgeIndex);
       return (
         <>
           <Show when={v.kind === 'veelhoekHoek'}>
             <MenuItem icon={deleteIcon} label={t('contextMenu.deleteVertex') || 'Delete vertex'}
-              disabled={isLocked() || !((a.points?.length || 0) > VEELHOEK_MIN_PUNTEN)}
-              onClick={() => pasToe(verwijderVeelhoekHoekpunt(a, v.nodeIndex))} />
+              disabled={isLocked() || !((a.points?.length || 0) > minKnopen(a))}
+              onClick={() => pasToe(verwijderKnoop(a, v.nodeIndex))} />
           </Show>
           <Show when={v.kind === 'veelhoekZijde'}>
             <MenuItem label={t('contextMenu.insertVertex') || 'Insert vertex here'}
               disabled={isLocked()}
-              onClick={() => pasToe(voegVeelhoekHoekpuntIn(a, v.edgeIndex, v.punt))} />
+              onClick={() => pasToe(a.type === 'polygon'
+                ? voegVeelhoekHoekpuntIn(a, v.edgeIndex, v.punt)
+                : voegKnoopIn(a, v.edgeIndex, v.t))} />
+            <MenuItem label={t(krom ? 'contextMenu.convertToStraight' : 'contextMenu.convertToCurve')}
+              disabled={isLocked()}
+              onClick={() => pasToe(zetZijdeKrom(a, v.edgeIndex, !krom), !krom)} />
           </Show>
           <Separator />
         </>
@@ -521,6 +543,11 @@ function AnnotationMenuContent() {
 
       <Show when={['textbox', 'callout'].includes(ann()?.type)}>
         <MenuItem label={t('annotation.editText')} disabled={isLocked()} onClick={() => startTextEditing(ann())} />
+        <MenuItem label={t('annotation.fitBoxToText')} disabled={isLocked()} onClick={() => {
+          const a = ann();
+          if (!a) return;
+          if (fitBoxToText([a]) && getActiveDocument()?.selectedAnnotation === a) showProperties(a);
+        }} />
         <Separator />
       </Show>
 
@@ -635,7 +662,7 @@ function AnnotationMenuContent() {
       <Separator />
 
       <Submenu icon={statusIcon} label={t('annotation.status')}>
-        <For each={statusItems}>
+        <For each={statusItems()}>
           {(s) => (
             <MenuItem label={s.label()} checkbox={true} checked={String(ann()?.status || 'none').toLowerCase() === s.key.toLowerCase()} onClick={() => {
               const a = ann();
@@ -654,7 +681,7 @@ function AnnotationMenuContent() {
           updateAnnotationsList. Sleutels zijn kleine letters — zelfde
           afspraak als het paneelmenu (#236). */}
       <Submenu icon={statusIcon} label={t('annotation.showByStatus')}>
-        <For each={statusItems}>
+        <For each={statusFilterItems()}>
           {(s) => (
             <MenuItem label={s.label()} checkbox={true} checked={!hiddenStatuses().has(s.key.toLowerCase())} onClick={() => {
               toggleHiddenStatus(s.key.toLowerCase());
@@ -852,7 +879,12 @@ function AnnotationMenuContent() {
         <MenuItem label={t('annotation.applyDefaultStyle')} onClick={() => {
           const a = ann();
           if (a) {
-            commitAnnotationMutation(a, annotation => applyDefaultStyle(annotation));
+            commitAnnotationMutation(a, annotation => {
+              applyDefaultStyle(annotation);
+              // De weergave-eenheid van de oppervlakte hoort bij de stijl
+              // (#1129): het label volgt hem meteen.
+              if (annotation.type === 'measureArea') herberekenVlakMaat(annotation);
+            });
             redraw();
           }
         }} />
@@ -885,6 +917,11 @@ function MultiAnnotationMenuContent() {
     count(); position();
     return (getActiveDocument()?.selectedAnnotations || [])
       .filter(a => a?.type === 'wall' && !a.locked);
+  };
+  // Kader passend maken (#1144): de tekstvakken en aanhaalvakken in de selectie.
+  const geselecteerdeTekstkaders = () => {
+    count(); position();
+    return tekstkadersInSelectie();
   };
 
   return (
@@ -932,6 +969,11 @@ function MultiAnnotationMenuContent() {
       <Show when={count() >= 3}>
         <MenuItem label={t('multiSelect.distributeHorizontally')} onClick={() => { alignAnnotations('distribute-h'); redraw(); }} />
         <MenuItem label={t('multiSelect.distributeVertically')} onClick={() => { alignAnnotations('distribute-v'); redraw(); }} />
+      </Show>
+
+      <Show when={geselecteerdeTekstkaders().length >= 1}>
+        <Separator />
+        <MenuItem label={t('multiSelect.fitBoxesToText')} onClick={() => { fitBoxToText(); }} />
       </Show>
 
       <Show when={geselecteerdeWanden().length >= 2}>
@@ -1120,6 +1162,8 @@ function BookmarkMenuContent() {
   // Vinkjes uit het model; de boom verandert na elke stijlwijziging mee.
   const stijl = () => stijlVanSelectie(lijst(), bookmarkSelectedIds());
   const zet = (wijziging) => import('../../ui/panels/bookmarks.js').then(m => m.setBookmarkStyle(wijziging));
+  // Tekst geselecteerd in het document: bij het openen van het menu gelezen.
+  const tekstGeselecteerd = () => heeftTekstselectie();
 
   return (
     <>
@@ -1132,6 +1176,13 @@ function BookmarkMenuContent() {
       <Separator />
       <MenuItem label={t('bookmark.editBookmark')} disabled={uit().edit} onClick={() => {
         import('../../ui/panels/bookmarks.js').then(m => m.editBookmark());
+      }} />
+      {/* Bestemming opnieuw zetten (#1157): wat nu in beeld is, of de geselecteerde tekst. */}
+      <MenuItem label={t('bookmark.setDestView')} disabled={uit().edit} onClick={() => {
+        import('../../ui/panels/bookmarks.js').then(m => m.setBookmarkDestination('beeld'));
+      }} />
+      <MenuItem label={t('bookmark.setDestSelection')} disabled={uit().edit || !tekstGeselecteerd()} onClick={() => {
+        import('../../ui/panels/bookmarks.js').then(m => m.setBookmarkDestination('selectie'));
       }} />
       <MenuItem label={aantal() > 1 ? t('bookmark.deleteBookmarks', { count: aantal() }) : t('bookmark.deleteBookmark')}
         disabled={uit().delete} onClick={() => {
@@ -1322,22 +1373,31 @@ function ThumbnailMenuContent() {
       <Separator />
 
       <MenuItem label={t('thumbnail.pageLabels')} onClick={() => openDialog('page-labels')} />
+      {/* Bladwijzers voor de geselecteerde pagina's, met de paginanaam als titel (#1243). */}
+      <MenuItem
+        label={isMulti() ? t('thumbnail.addBookmarksMulti', { count: count() }) : t('thumbnail.addBookmarks')}
+        disabled={isPdfAReadOnly()}
+        onClick={async () => {
+          const kies = isMulti() ? pages() : [pageNum()];
+          const { voegBladwijzersVanPaginasToe } = await import('../../pdf/bladwijzers-van-paginas.js');
+          await voegBladwijzersVanPaginasToe(kies);
+        }} />
       <MenuItem
         label={isMulti() ? t('thumbnail.setPageScaleMulti', { count: count() }) : t('thumbnail.setPageScale')}
         onClick={() => window.dispatchEvent(new CustomEvent('ops-paginaschaal-bewerk', { detail: { pageNum: pageNum() } }))} />
       <MenuItem
         label={isMulti() ? t('thumbnail.detectPageScalesMulti', { count: count() }) : t('thumbnail.detectPageScales')}
         onClick={async () => {
-          const { detecteerPaginaSchalen } = await import('../../pdf/pagina-schalen-app.js');
+          const { detecteerMetVoortgang } = await import('../../pdf/pagina-schalen-app.js');
           const d = state.documents[state.activeDocumentIndex];
           const alle = Array.from({ length: d?.pdfDoc?.numPages || 0 }, (_, i) => i + 1);
-          await detecteerPaginaSchalen(d, isMulti() ? pages() : alle);
+          await detecteerMetVoortgang(d, isMulti() ? pages() : alle);
         }} />
       <MenuItem
         label={t('thumbnail.detectPageScalesArea')}
         onClick={async () => {
-          const { detecteerUitGebied } = await import('../../pdf/pagina-schalen-app.js');
-          await detecteerUitGebied(state.documents[state.activeDocumentIndex], t('thumbnail.pickScaleArea'));
+          const { detecteerUitGebiedMetVoortgang } = await import('../../pdf/pagina-schalen-app.js');
+          await detecteerUitGebiedMetVoortgang(state.documents[state.activeDocumentIndex], t('thumbnail.pickScaleArea'));
         }} />
       <MenuItem
         label={t('thumbnail.clearPageScale')}
@@ -1403,6 +1463,10 @@ function TextSelectionMenuContent() {
       {/* Hyperlink op de geselecteerde tekst (#953): de regels worden /QuadPoints. */}
       <MenuItem label={t('textSelection.linkSelection')} disabled={isPdfAReadOnly()} onClick={() => {
         import('../../annotations/link/link-maken.js').then((m) => m.linkUitSelectie());
+      }} />
+      {/* Bladwijzer naar de geselecteerde tekst (#1157): de tekst wordt de titel. */}
+      <MenuItem icon={bookmarkIcon} label={t('textSelection.bookmarkSelection')} disabled={isPdfAReadOnly()} onClick={() => {
+        import('../../ui/panels/bookmarks.js').then(m => m.addBookmark());
       }} />
 
     </>

@@ -25,6 +25,11 @@ export const HANDLE_TYPES = {
   CALLOUT_MOVE: 'callout_move',
   POLYLINE_NODE: 'polyline_node',
   POLYLINE_EDGE: 'polyline_edge',
+  // Krommen op een polylijn of veelhoek (#1169): een stuurpunt
+  // (curve_handle_<segment>_<1|2>) en het buigen van een segment
+  // (curve_bend_<segment>_<t maal 10000>).
+  CURVE_HANDLE: 'curve_handle',
+  CURVE_BEND: 'curve_bend',
   LEADER_START: 'leader_start',
   LEADER_END: 'leader_end',
   LABEL_MOVE: 'label_move',
@@ -56,6 +61,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // Voorkeurs-OCR-engine van een extensie (js/pdf/ocr-engines.js, #970);
   // null = de ingebouwde Tesseract.
   ocrEngine: null,
+  // Laatst gekozen OCR-taal van de ingebouwde Tesseract (#1083): 'auto' of
+  // een Tesseract-opgave als 'nld+eng' (js/pdf/ocr-talen.js).
+  ocrLanguage: 'auto',
   // Extensiecatalogus (#969): eigen catalogus-links (de standaard van het
   // project staat altijd vooraan, zie js/plugins/extension-catalog.js) en de
   // bron per geïnstalleerde extensie.
@@ -147,6 +155,14 @@ export const DEFAULT_PREFERENCES: Preferences = {
   textboxOpacity: 100,
   textboxFontSize: 8,
   textboxFontFamily: 'Arial',
+  textboxTextColor: '#000000',
+  // Teken- en alineastijl (#1150). Geen regelafstand: dan geldt die van het tekenen.
+  textboxFontBold: false,
+  textboxFontItalic: false,
+  textboxFontUnderline: false,
+  textboxFontStrikethrough: false,
+  textboxTextAlign: 'left',
+  textboxTextVAlign: 'top',
 
   // Callout defaults
   calloutFillColor: '#FFFBEB',
@@ -157,6 +173,13 @@ export const DEFAULT_PREFERENCES: Preferences = {
   calloutOpacity: 100,
   calloutFontSize: 14,
   calloutFontFamily: 'Arial',
+  calloutTextColor: '#000000',
+  calloutFontBold: false,
+  calloutFontItalic: false,
+  calloutFontUnderline: false,
+  calloutFontStrikethrough: false,
+  calloutTextAlign: 'left',
+  calloutTextVAlign: 'top',
 
   // Rectangle defaults
   rectFillColor: '#FFFBEB',
@@ -255,8 +278,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
   imperialLengthFormat: 'decimal',
   imperialFractionPrecision: 16,
   // Welke standaardschalen de schaallijsten tonen (#996): 'metric',
-  // 'imperial' of 'both'.
-  scaleUnitSystem: 'both',
+  // 'imperial' of 'both'. Standaard metrisch: imperiale schalen en inches
+  // verschijnen pas als de gebruiker daarvoor kiest.
+  scaleUnitSystem: 'metric',
+  // Eenmalige overgang van de oude standaard 'both' naar 'metric' is gedaan
+  // (eenhedenstelsel.js, migreerStelselStandaard).
+  unitsDefaultMetric: true,
 
   // Measure Distance defaults
   measureDistStrokeColor: '#FF0000',
@@ -282,6 +309,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   measureAreaDimPrecision: 2,
   // Lengte van elke rechte zijde tonen (#536); standaard uit.
   measureAreaShowEdgeLengths: false,
+  // Weergave-eenheid van de oppervlakte (#1129): '' volgt de schaal (het
+  // kwadraat van de lengte-eenheid), anders 'm²', 'ha', 'ft²' of 'ac'.
+  measureAreaDisplayUnit: '',
 
   // Filled Area defaults (user-drawn contour with arcs + holes, solid + hatch fill)
   filledAreaStrokeColor: '#000000',
@@ -311,8 +341,16 @@ export const DEFAULT_PREFERENCES: Preferences = {
   autoSelectAfterCreate: true,
   confirmBeforeDelete: true,
   wheelZoomWithoutCtrl: false,
+  reverseWheelZoom: false,
   // Dubbelklik met de middelste muisknop = huidige pagina passend (#767).
   middleDoubleClickFit: true,
+  // Slepen met de rechtermuisknop (#1241): 'menu' = zoals altijd (alleen het
+  // snelmenu), 'pan' = slepen verschuift het blad en een klik houdt het menu.
+  rightButtonDrag: 'menu',
+  // Klikken met het hand-gereedschap zoomt in (#1161). Standaard uit: een
+  // klik met de hand deed tot nu toe niets dan deselecteren. Ctrl + klik en
+  // Ctrl + slepen zoomen altijd.
+  handClickZoom: false,
   // Muiswiel boven het lint wisselt van tabblad (#852).
   ribbonWheelSwitchesTabs: true,
   // Vloeiend (geanimeerd) scrollen, standaard uit (#1007, core/vloeiend-scrollen.js).
@@ -323,6 +361,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   hideBuiltInStamps: false,
 
   // Startup
+  startupTool: 'select',
   restoreLastSession: false,
   dontAskDefaultPdf: false,
 
@@ -383,7 +422,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // Unit for paper sizes in the properties panel (image width/height, scale
   // bar height): 'mm' | 'cm' | 'in' | 'pt' (#598). Display only — the model
   // stays in page points.
-  paperSizeUnit: 'pt',
+  paperSizeUnit: 'mm',
   // Keyboard shortcuts changed by the user (#714): only the commands whose
   // shortcuts differ from the defaults, { 'view.fitPage': ['Ctrl+K'] }.
   // See core/keybindings/registry.js.
@@ -414,6 +453,16 @@ export const DEFAULT_PREFERENCES: Preferences = {
   symbolPaletteFloatX: 300,
   symbolPaletteFloatY: 150,
   customSymbolGroups: [],
+  // Niet-opgeslagen werk dat al eens is aangeboden en uitgesteld (herstel/beleid.js).
+  recoveryPostponed: [],
+  // Eigen reviewstatussen van markeringen (#1076, review/status-sets.js).
+  markupStatuses: [],
+  // Statussets met een naam, waarvan één actief (#1076); de platte lijst
+  // hierboven is de oude vorm en telt als één set.
+  markupStatusSets: [],
+  activeMarkupStatusSet: '',
+  // Statusbadge op de markering op de pagina (#1076, review/status-badge.js).
+  showStatusBadges: false,
   disabledSymbolGroups: [],
   parametricSymbolDefaults: {},
 

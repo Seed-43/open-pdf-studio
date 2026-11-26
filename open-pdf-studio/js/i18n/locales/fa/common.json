@@ -17,6 +17,7 @@
   "dontShowAgain": "دیگر نمایش داده نشود",
   "none": "هیچ",
   "mixed": "ترکیبی",
+  "dragToChange": "Drag to change",
   "export": "صدور",
   "import": "درون‌ریزی",
   "print": "چاپ",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "متن تغییر نکرد: هیچ قلم موجودی این نویسه‌ها را ندارد، بنابراین نمی‌توان آن‌ها را ذخیره کرد: {{chars}}",
   "textEditMissingGlyphsLater": "هیچ قلم موجودی این نویسه‌ها را ندارد، بنابراین نمی‌توان آن‌ها را ذخیره کرد: {{chars}}. این متن را تغییر دهید؛ تا آن زمان PDF ذخیره نمی‌شود.",
   "textEditMissingGlyphsSave": "PDF ذخیره نشد: متن ویرایش‌شده نویسه‌هایی دارد که هیچ قلم موجودی آن‌ها را ندارد: {{chars}}. آن متن را تغییر دهید و دوباره ذخیره کنید.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "ایجاد سند ناموفق بود: {{error}}",
   "failedToReplacePage": "جایگزینی صفحه ناموفق بود: {{error}}",
   "failedToMergeFile": "ادغام ناموفق بود: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "محدوده صفحات نامعتبر است. لطفاً شماره صفحات معتبر وارد کنید.",
   "appName": "Open PDF Studio",
   "noDocuments": "هیچ PDF انتخاب نشده",
@@ -259,6 +264,8 @@
     "openInSplitView": "باز کردن در نمای تقسیم‌شده",
     "openInNewWindow": "باز کردن در پنجره جدید",
     "closeTab": "بستن زبانه",
+    "closeOtherTabs": "بستن زبانه‌های دیگر",
+    "closeAllTabs": "بستن همه زبانه‌ها",
     "nextTab": "زبانه بعدی",
     "previousTab": "زبانه قبلی",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

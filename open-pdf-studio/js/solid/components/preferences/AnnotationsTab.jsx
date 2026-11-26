@@ -3,7 +3,11 @@ import { useTranslation } from '../../../i18n/useTranslation.js';
 import PrefColorPicker from './PrefColorPicker.jsx';
 import PrefComboBox from './PrefComboBox.jsx';
 import PrefSelect from './PrefSelect.jsx';
+import MarkupStatusesEditor from './MarkupStatusesEditor.jsx';
+import UnitSystemRow from './UnitSystemRow.jsx';
 import { PAPIER_EENHEDEN } from '../../../annotations/papiermaat-eenheid.js';
+import { BREUK_PRECISIES } from '../../../core/voet-inch.js';
+import { OPPERVLAKTE_KEUZES } from '../../../annotations/oppervlakte-eenheid.js';
 
 const SUB_TABS = [
   { id: 'general', key: 'annotations.subtabGeneral' },
@@ -76,6 +80,13 @@ export default function AnnotationsTab(props) {
     { value: 'in', label: 'in' }, { value: 'ft', label: 'ft' }, { value: 'pt', label: 'pt' }, { value: 'px', label: 'px' },
   ];
 
+  // Weergave-eenheid van de oppervlakte van nieuwe meetvlakken (#1129):
+  // leeg volgt de schaal, anders m², hectares, ft² of acres.
+  const areaUnitOpts = [
+    { value: '', label: t('measurement.areaUnitAuto') },
+    ...OPPERVLAKTE_KEUZES.map(u => ({ value: u, label: u })),
+  ];
+
   const precisionOpts = [
     { value: 0, label: '1' }, { value: 1, label: '0.1' }, { value: 2, label: '0.01' }, { value: 3, label: '0.001' },
     { value: 4, label: '0.0001' }, { value: 5, label: '0.00001' }, { value: 6, label: '0.000001' },
@@ -100,12 +111,7 @@ export default function AnnotationsTab(props) {
     { value: 'decimal', label: t('measurement.imperialDecimal') },
     { value: 'feetInch', label: t('measurement.imperialFeetInch') },
   ];
-  const fractionOpts = [2, 4, 8, 16, 32, 64].map(n => ({ value: n, label: `1/${n}"` }));
-  const unitSystemOpts = [
-    { value: 'both', label: t('measurement.unitSystemBoth') },
-    { value: 'metric', label: t('measurement.unitSystemMetric') },
-    { value: 'imperial', label: t('measurement.unitSystemImperial') },
-  ];
+  const fractionOpts = BREUK_PRECISIES.map(n => ({ value: n, label: n === 1 ? `1"` : `1/${n}"` }));
 
   const measureHeadOpts = lineEndingOpts('measurement');
 
@@ -241,6 +247,18 @@ export default function AnnotationsTab(props) {
               <div class="pref-row">
                 <label>{t('annotations.icon')}</label>
                 <PrefSelect value={p.commentIcon[0]} setValue={p.commentIcon[1]} options={iconOpts} />
+              </div>
+            </fieldset>
+
+            {/* Eigen reviewstatussen van markeringen (#1076). */}
+            <fieldset class="pref-fieldset">
+              <legend>{t('annotations.markupStatuses')}</legend>
+              <MarkupStatusesEditor sets={p.markupStatusSets} active={p.activeMarkupStatusSet} legacy={p.markupStatuses} />
+              <div class="pref-row pref-checkbox-row">
+                <label class="pref-checkbox-label" title={t('annotations.showStatusBadgesHint')}>
+                  <input type="checkbox" checked={p.showStatusBadges[0]()} onChange={e => p.showStatusBadges[1](e.target.checked)} />
+                  <span>{t('annotations.showStatusBadges')}</span>
+                </label>
               </div>
             </fieldset>
 
@@ -534,13 +552,12 @@ export default function AnnotationsTab(props) {
               </div>
             </fieldset>
 
-            {/* Imperiale eenheden (#996): voet-inch-breuken en welke schalen de lijsten tonen. */}
+            {/* Eenheden (#996, #1158): de ene instelling Metrisch / Imperiaal,
+                met de voet-inch-breuk als detail. Dezelfde instelling staat op
+                het tabblad Algemeen. */}
             <fieldset class="pref-fieldset">
               <legend>{t('measurement.units')}</legend>
-              <div class="pref-row">
-                <label>{t('measurement.unitSystem')}</label>
-                <PrefSelect value={p.scaleUnitSystem[0]} setValue={p.scaleUnitSystem[1]} options={unitSystemOpts} />
-              </div>
+              <UnitSystemRow prefs={p} id="pref-units-measurement" />
               <div class="pref-row">
                 <label>{t('measurement.imperialLengthFormat')}</label>
                 <PrefSelect value={p.imperialLengthFormat[0]} setValue={p.imperialLengthFormat[1]} options={lengthFormatOpts} />
@@ -659,6 +676,10 @@ export default function AnnotationsTab(props) {
                 <div class="pref-row">
                   <label>{t('measurement.unit')}</label>
                   <PrefSelect value={p.measureAreaDimUnit[0]} setValue={p.measureAreaDimUnit[1]} options={unitOpts} />
+                </div>
+                <div class="pref-row">
+                  <label>{t('measurement.areaUnit')}</label>
+                  <PrefSelect value={p.measureAreaDisplayUnit[0]} setValue={p.measureAreaDisplayUnit[1]} options={areaUnitOpts} />
                 </div>
                 <div class="pref-row">
                   <label>{t('measurement.precision')}</label>

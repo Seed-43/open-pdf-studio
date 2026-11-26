@@ -175,7 +175,18 @@
 /* Preferences Dialog */
 .preferences-overlay { }
 
-.preferences-dialog { width: 600px; height: 520px; }
+.preferences-dialog {
+  width: 600px;
+  height: 520px;
+  /* In grootte aanpasbaar met de greep rechtsonder (#1239): de lijsten en
+     tabbladen krijgen dan meer ruimte. Niet kleiner dan de vaste maat. */
+  resize: both;
+  overflow: hidden;
+  min-width: 600px;
+  min-height: 520px;
+  max-width: 96vw;
+  max-height: 94vh;
+}
 
 .preferences-body-wrapper {
   padding: 0;
@@ -2162,7 +2173,7 @@
   font-size: 12px;
   line-height: 1.4;
   padding: 4px 6px;
-  border: 1px solid #d4d4d4;
+  border: 1px solid var(--theme-border, #d4d4d4);
   background: var(--theme-bg-secondary, #fafafa);
 }
 
@@ -2174,7 +2185,7 @@
   align-self: flex-start;
   max-width: 200px;
   max-height: 48px;
-  border: 1px solid #d4d4d4;
+  border: 1px solid var(--theme-border, #d4d4d4);
   background: #ffffff;
 }
 
@@ -2761,13 +2772,16 @@
 .print-label {
   font-size: 11px;
   color: var(--theme-text, #333);
-  width: 52px;
+  width: 96px;
   flex-shrink: 0;
-  text-align: right;
+  text-align: start;
 }
 
 .print-select {
-  flex: 1;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 2px 4px;
   border: 1px solid var(--theme-border, #acacac);
   border-radius: 0;
@@ -2840,6 +2854,9 @@
 }
 
 /* Page range toggle buttons */
+.print-pages-row .print-page-btns { flex-wrap: wrap; }
+.print-pages-row .print-page-btn { cursor: default; }
+.print-pages-row .print-page-btn:disabled { color: var(--theme-text-disabled, #777); }
 .print-page-btns,
 .print-subset-btns {
   display: flex;
@@ -2866,7 +2883,7 @@
 .print-page-btn:hover:not(.active),
 .print-subset-btn:hover:not(.active) { background: var(--theme-hover, #e8e8e8); }
 
-.print-custom-row { margin-left: 52px; }
+.print-custom-row { margin: 0 0 4px; }
 .print-custom-input {
   flex: 1;
   padding: 2px 6px;
@@ -2880,7 +2897,7 @@
 }
 .print-custom-input:focus { outline: none; border-color: var(--theme-accent, #0078d7); }
 
-.print-checkbox-row { padding-left: 58px; }
+.print-checkbox-row { padding-inline-start: 0; }
 .print-checkbox-label {
   display: flex;
   align-items: center;
@@ -2898,7 +2915,7 @@
 }
 .print-collate-label { margin-left: 12px; }
 
-.print-zoom-row { margin-left: 58px; }
+.print-zoom-row { margin-inline-start: 0; }
 .print-note { font-size: 11px; color: var(--theme-text-secondary); }
 /* Afdrukwijzen bovenaan de plaatsing (#607); een lange vertaling breekt af. */
 .print-mode-btns { flex-wrap: wrap; row-gap: 2px; }
@@ -2906,12 +2923,11 @@
 /* Paginavolgorde als vier knoppen met het leespad (#607). */
 .print-order-btn { padding: 2px 5px; line-height: 0; }
 .print-order-icon { flex-shrink: 0; color: inherit; }
-/* De plaatsing heeft langere labels (Paginavolgorde, Vellen per katern): een
-   bredere labelkolom, en de vinkjes en invoerregels lijnen daarop uit. */
-.print-placement-group .print-label { width: 96px; }
-.print-placement-group .print-checkbox-row { padding-left: 102px; }
+/* Longer placement labels share a column; standalone options start at the edge. */
+.print-grid-label { color: var(--theme-text, #333); }
+.print-placement-group .print-checkbox-row { padding-inline-start: 0; }
 .print-placement-group .print-zoom-row { margin-left: 0; }
-.print-placement-group .print-note { padding-left: 102px; }
+.print-placement-group .print-note { padding-inline-start: 0; }
 
 .print-pages-row { margin-bottom: 4px; }
 
@@ -3965,6 +3981,7 @@
 
 .feedback-sentiment { display: flex; gap: 8px; margin-top: 4px; }
 .feedback-sentiment-btn {
+  color: var(--theme-text, #333);
   padding: 6px 12px;
   border: 1px solid var(--theme-border, #d4d4d4);
   background: var(--theme-surface, #fff);
@@ -3972,6 +3989,7 @@
   font-size: 16px;
   border-radius: 0;
 }
+.feedback-sentiment-btn svg { display: block; }
 .feedback-sentiment-btn:hover { background: var(--theme-bg, #f5f5f5); }
 .feedback-sentiment-btn.active {
   border-color: var(--theme-active, #0078d7);
@@ -4062,6 +4080,25 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ===== Melding over een waarschuwing van een virusscanner (#761) ===== */
+.virus-notice-dialog {
+  width: 440px;
+  max-width: calc(100vw - 24px);
+}
+.virus-notice-body p + p {
+  margin-top: 10px;
+}
+.virus-notice-dialog .modal-footer {
+  justify-content: flex-end;
+}
+.virus-notice-dialog .pref-btn {
+  cursor: default;
+  border-radius: 0;
+}
+[dir="rtl"] .virus-notice-dialog .modal-footer {
+  justify-content: flex-start;
 }
 
 /* ===== Sticky Note Popup ===== */
@@ -4301,6 +4338,11 @@
   flex-direction: column;
   gap: 8px;
   font-size: 12px;
+  min-height: 100%;
+  box-sizing: border-box;
+  /* De lijst en de regels hebben geen eigen tekstkleur: zonder deze regel
+     erfden ze zwart, onleesbaar in een donker thema (#1239). */
+  color: var(--theme-text, #333);
 }
 
 .ks-search {
@@ -4315,7 +4357,9 @@
 }
 
 .ks-list {
-  height: 190px;
+  /* Groeit mee met een groter venster (#1239); 190px is de ondergrens. */
+  flex: 1 1 190px;
+  min-height: 190px;
   overflow-y: auto;
   border: 1px solid var(--theme-border, #d4d4d4);
   background: var(--theme-surface, #fff);
@@ -4468,15 +4512,20 @@
 
 .ks-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
 }
 
+/* De toelichting op een eigen regel onder de knoppen: tussen de knoppen
+   bleef er zo weinig breedte over dat ze per woord afbrak (#1239). */
 .ks-footer-hint {
-  flex: 1;
+  flex: 1 1 100%;
+  order: 1;
   font-size: 11px;
   color: var(--theme-text-secondary, #666);
-  text-align: center;
+  text-align: start;
 }
 
 /* Extensions Panel */
@@ -5830,6 +5879,45 @@ select.ste-field { padding: 2px 4px; cursor: pointer; }
   cursor: default;
 }
 
+/* OCR language choice (#1083): shared by the OCR, batch OCR and scan dialogs */
+.ocr-talen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ocr-talen-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding-inline-start: 96px;
+  cursor: default;
+}
+
+.ocr-talen-check input {
+  margin: 0;
+}
+
+.ocr-talen-actions {
+  display: flex;
+  gap: 6px;
+  padding-inline-start: 96px;
+}
+
+.ocr-talen-status,
+.ocr-talen-hint {
+  font-size: 10px;
+  color: var(--theme-text-secondary, #666);
+  line-height: 1.4;
+}
+
+.ocr-talen-error {
+  font-size: 11px;
+  color: #a4262c;
+  line-height: 1.4;
+}
+
 /* Batch OCR and Scan dialogs (#382) */
 .batch-ocr-dialog { width: 520px; }
 .scan-dialog { width: 440px; }
@@ -7076,3 +7164,50 @@ select.ste-field { padding: 2px 4px; cursor: pointer; }
 .link-dialog-note { color: var(--theme-text-secondary, #666); }
 .link-dialog-warning { margin: 0; font-size: 11px; color: #a15c00; }
 .link-dialog-error { margin: 0; color: #c42b1c; }
+
+/* The high-contrast accent is yellow: white button text is unreadable. */
+[data-theme="highContrast"] .feedback-category-btn.active,
+[data-theme="highContrast"] .feedback-submit-btn { color: #000; }
+
+/* Eigen reviewstatussen in de voorkeuren (#1076). */
+.markup-status-row { gap: 6px; align-items: center; }
+.markup-status-row .markup-status-name { flex: 1; min-width: 0; }
+.markup-status-row .markup-status-name.invalid { border-color: #e81123; }
+.markup-status-row .markup-status-closed { white-space: nowrap; }
+.markup-status-row .markup-status-remove { min-width: 24px; padding: 0 6px; }
+.markup-status-row .markup-status-move { min-width: 22px; padding: 0 4px; font-size: 9px; }
+.markup-status-set-row { gap: 6px; flex-wrap: wrap; }
+.markup-statuses-editor .markup-status-set-select { flex: 1; min-width: 0; height: 24px; }
+.markup-statuses-editor .markup-status-set-name { flex: 1; min-width: 0; }
+.markup-statuses-editor .markup-status-set-name.invalid { border-color: #e81123; }
+
+/* Kalibratie: een referentielijn tekenen (#1090). */
+/* De knop en zijn uitleg staan onder elkaar: naast elkaar past de uitleg niet
+   in het smalle venster en schuift ze over de knop heen. */
+.calibration-row-draw { flex-direction: column; align-items: flex-start; gap: 4px; }
+.calibration-row .calibration-draw { white-space: nowrap; }
+.calibration-row .calibration-hint { font-size: 11px; color: var(--theme-text-secondary, #666); margin-inline-start: 0; max-width: 100%; }
+
+/* Uitleg over een virusscanner-waarschuwing, één keer bovenaan de release-notes (#761). */
+.wn-virus-notice {
+  border: 1px solid var(--theme-border, #d4d4d4);
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+.wn-virus-notice h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.wn-virus-notice p {
+  margin: 0 0 6px;
+}
+
+/* Nulpunt van de coördinaatlabels. */
+.coord-origin-dialog { min-width: 360px; }
+.coord-origin-body { padding: 8px 4px; display: flex; flex-direction: column; gap: 8px; }
+.coord-origin-state { font-size: 12px; }
+.coord-origin-actions { display: flex; flex-direction: column; gap: 6px; }
+.coord-origin-hint { font-size: 11px; color: var(--theme-text-secondary, #666); }
+.coord-origin-values { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.coord-origin-values > span { flex: 1 0 100%; }
+.coord-origin-values input { width: 90px; }

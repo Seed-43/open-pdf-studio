@@ -3,6 +3,7 @@ import { panelVisible, panelCollapsed, setPanelCollapsed, annotProps, sectionVis
 import { openDialog } from '../../stores/dialogStore.js';
 import { startScaleMeasureFlow } from '../../../tools/tools/scale-measure-tool.js';
 import { useTranslation } from '../../../i18n/useTranslation.js';
+import { isImperialeLengte } from '../../../core/voet-inch.js';
 import PanelHeader from './PanelHeader.jsx';
 import DocInfoView from './DocInfoView.jsx';
 import DimensionTypeSection from './DimensionTypeSection.jsx';
@@ -107,6 +108,7 @@ function ViewportSection() {
 
 function ScaleRegionSection() {
   const { t } = useTranslation('properties');
+  const { t: tDialogs } = useTranslation('dialogs');
   return (
     <Show when={annotProps.annotationType === 'scaleRegion'}>
       <CollapsibleSection title={t('scaleRegion.title') || 'Scale Region'} name="scaleRegion" id="prop-scaleregion-section">
@@ -152,7 +154,7 @@ function ScaleRegionSection() {
           <button class="pref-btn" style="width:100%"
             disabled={annotProps.locked === true || annotProps.locked === 'mixed'}
             onClick={measureScaleOnDrawing}>
-            {t('scaleRegion.measure') || 'Meet op tekening'}
+            {t('scaleRegion.measure')}
           </button>
         </div>
         <div class="property-group">
@@ -172,16 +174,18 @@ function ScaleRegionSection() {
         {/* Real-world size of the region itself, in its own scale +
             units — editable, resizes the region (top-left anchored). */}
         <div class="property-group">
-          <label>Breedte ({annotProps.scaleRegionUnits || 'mm'})</label>
-          <input type="text" inputmode="decimal" data-getal step="1" min="1"
+          <label>{t('scaleRegion.width', { unit: annotProps.scaleRegionUnits || 'mm' })}</label>
+          <input type="text" inputmode={isImperialeLengte(annotProps.scaleRegionUnits) ? 'text' : 'decimal'} data-getal="lengte" step="1" min="1"
+            title={isImperialeLengte(annotProps.scaleRegionUnits) ? tDialogs('calibration.feetInchHint') : undefined}
             value={annotProps.scaleRegionWidth ?? ''}
             disabled={annotProps.locked === true || annotProps.locked === 'mixed'}
             onChange={(e) => updateAnnotProp('scaleRegionWidth', e.target.value)}
           />
         </div>
         <div class="property-group">
-          <label>Hoogte ({annotProps.scaleRegionUnits || 'mm'})</label>
-          <input type="text" inputmode="decimal" data-getal step="1" min="1"
+          <label>{t('scaleRegion.height', { unit: annotProps.scaleRegionUnits || 'mm' })}</label>
+          <input type="text" inputmode={isImperialeLengte(annotProps.scaleRegionUnits) ? 'text' : 'decimal'} data-getal="lengte" step="1" min="1"
+            title={isImperialeLengte(annotProps.scaleRegionUnits) ? tDialogs('calibration.feetInchHint') : undefined}
             value={annotProps.scaleRegionHeight ?? ''}
             disabled={annotProps.locked === true || annotProps.locked === 'mixed'}
             onChange={(e) => updateAnnotProp('scaleRegionHeight', e.target.value)}
@@ -220,7 +224,7 @@ function ScaleBarSection() {
         </div>
         <div class="property-group">
           <label>{t('scaleBar.divisions')}</label>
-          <input type="text" inputmode="decimal" data-getal step="1" min="1" max="20"
+          <input type="text" inputmode="decimal" data-getal data-geheel step="1" min="1" max="20"
             value={annotProps.scaleBarDivisions}
             disabled={annotProps.locked === true || annotProps.locked === 'mixed'}
             onChange={(e) => updateAnnotProp('scaleBarDivisions', e.target.value)}
@@ -312,7 +316,9 @@ export default function PropertiesPanel() {
           </div>
         </Show>
         <Show when={!panelCollapsed()}>
-          <div class="properties-panel visible" id="properties-panel">
+          {/* data-getal-sleep: op de getalvelden en hun labels kan gesleept
+              worden om de waarde te veranderen (#1168, ui/getal-slepen.js). */}
+          <div class="properties-panel visible" id="properties-panel" data-getal-sleep>
             <PanelHeader />
             <DocInfoView />
             {/* Dimension type selector pinned at the very top for maatlijnen */}

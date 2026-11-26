@@ -17,6 +17,7 @@
   "dontShowAgain": "Nicht mehr anzeigen",
   "none": "Keine",
   "mixed": "Gemischt",
+  "dragToChange": "Drag to change",
   "export": "Exportieren",
   "import": "Importieren",
   "print": "Drucken",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "Der Text wurde nicht geändert: Keine verfügbare Schriftart enthält diese Zeichen, daher können sie nicht gespeichert werden: {{chars}}",
   "textEditMissingGlyphsLater": "Keine verfügbare Schriftart enthält diese Zeichen, daher können sie nicht gespeichert werden: {{chars}}. Ändern Sie diesen Text; bis dahin kann die PDF nicht gespeichert werden.",
   "textEditMissingGlyphsSave": "Die PDF wurde nicht gespeichert: Bearbeiteter Text enthält Zeichen, die keine verfügbare Schriftart enthält: {{chars}}. Ändern Sie diesen Text und speichern Sie erneut.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "Dokument konnte nicht erstellt werden: {{error}}",
   "failedToReplacePage": "Seite konnte nicht ersetzt werden: {{error}}",
   "failedToMergeFile": "Zusammenführen fehlgeschlagen: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Ungültiger Seitenbereich. Bitte geben Sie gültige Seitennummern ein.",
   "appName": "Open PDF Studio",
   "noDocuments": "Kein PDF ausgewählt",
@@ -259,6 +264,8 @@
     "openInSplitView": "In geteilter Ansicht öffnen",
     "openInNewWindow": "In neuem Fenster öffnen",
     "closeTab": "Tab schließen",
+    "closeOtherTabs": "Andere Tabs schließen",
+    "closeAllTabs": "Alle Tabs schließen",
     "nextTab": "Nächster Tab",
     "previousTab": "Vorheriger Tab",
     "newTabForDocument": "Neuer Tab für dieses Dokument"
@@ -380,5 +387,6 @@
     "scanFailed": "Aus dem Foto konnte keine Seite erstellt werden: {{error}}",
     "insertLink": "Link einfügen"
   },
-  "xfdfImportMerged": "{{count}} Anmerkungen aus XFDF importiert ({{duplicates}} bereits vorhanden, {{replies}} neue Antworten)"
+  "xfdfImportMerged": "{{count}} Anmerkungen aus XFDF importiert ({{duplicates}} bereits vorhanden, {{replies}} neue Antworten)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

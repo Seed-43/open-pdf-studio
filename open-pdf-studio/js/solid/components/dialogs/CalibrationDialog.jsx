@@ -1,17 +1,20 @@
 import { createSignal, onMount, Show } from 'solid-js';
 import Dialog from '../Dialog.jsx';
-import { closeDialog } from '../../stores/dialogStore.js';
+import { closeDialog, openDialog } from '../../stores/dialogStore.js';
+import { startScaleMeasureFlow } from '../../../tools/tools/scale-measure-tool.js';
 import { state, getActiveDocument } from '../../../core/state.js';
+import { formatPageSize } from '../../stores/doc-info-format.js';
 import { savePreferences } from '../../../core/preferences.js';
 import { recalculateAllMeasurements, saveDocumentScale } from '../../../annotations/measurement.js';
 import { useTranslation } from '../../../i18n/useTranslation.js';
 import { cloneAnnotation } from '../../../annotations/factory.js';
 import { schaalUitKalibratie } from '../../../annotations/kalibratie-schaal.js';
 import { findScaleInText } from '../../../annotations/document-scale.js';
-import { leesLengte, isImperialeLengte } from '../../../core/voet-inch.js';
+import { leesLengte, isImperialeLengte, VOET_INCH_VOORBEELD } from '../../../core/voet-inch.js';
 import { geldigeUserUnit, userUnitVanPagina } from '../../../annotations/scale-region-scale.js';
 import { IMPERIAL_SCALE_PRESETS, isImperialScalePreset, scaleSelectOptions, scaleDisplayLabel } from '../../../annotations/scale-presets.js';
 import { schaalTekstVoorPpu } from '../../../annotations/schaalcontrole.js';
+import { standaardenVoorStelsel } from '../../../annotations/eenhedenstelsel.js';
 import {
   recordBulkModify,
   recordMeasureScale,
@@ -59,10 +62,15 @@ export default function CalibrationDialog(props) {
 
   // Method tab: 'reference' or 'ratio'
   const [method, setMethod] = createSignal('reference');
+  const [overridePdfScale, setOverridePdfScale] = createSignal(getActiveDocument()?.measureScale?.overridePdfScale === true);
+
+  // Zonder schaal op het document volgen de eenheid en de standaardschaal de
+  // voorkeur Eenheden (#1158): imperiaal opent in voet met 1/4" = 1'-0".
+  const standaard = standaardenVoorStelsel();
 
   // Method 1: Reference line
   const [distance, setDistance] = createSignal(1);
-  const [unit, setUnit] = createSignal('mm');
+  const [unit, setUnit] = createSignal(standaard.lengteEenheid);
   const [pixels, setPixels] = createSignal(72);
 
   // Standaardschalen van het gekozen stelsel (#996); de schaal van het
@@ -71,10 +79,11 @@ export default function CalibrationDialog(props) {
   const inLijst = (ratio) => ratioOptions.some(o => o.value === ratio);
 
   // Method 2: Scale ratio
-  const beginSchaal = inLijst('1:100') ? '1:100' : (ratioOptions[0]?.value || 'custom');
+  const beginSchaal = inLijst(standaard.schaal) ? standaard.schaal
+    : (inLijst('1:100') ? '1:100' : (ratioOptions[0]?.value || 'custom'));
   const [scalePreset, setScalePreset] = createSignal(beginSchaal);
   const [customScale, setCustomScale] = createSignal(100);
-  const [ratioUnit, setRatioUnit] = createSignal(isImperialScalePreset(beginSchaal) ? 'ft' : 'mm');
+  const [ratioUnit, setRatioUnit] = createSignal(isImperialScalePreset(beginSchaal) ? 'ft' : standaard.lengteEenheid);
   const [pageSizeText, setPageSizeText] = createSignal('');
   const [detecting, setDetecting] = createSignal(false);
   const [detectResult, setDetectResult] = createSignal(null); // null | 'found' | 'notfound'
@@ -99,6 +108,16 @@ export default function CalibrationDialog(props) {
     return label && label !== ratio ? label : '';
   };
 
+  function tekenReferentielijn() {
+    const restore = { unit: unit(), distance: distance(), overridePdfScale: overridePdfScale() };
+    const huidig = Number(pixels()) || null;
+    closeDialog('calibration');
+    startScaleMeasureFlow({
+      onDone: (afstand) => openDialog('calibration', { referencePixelLength: afstand, restore }),
+      onCancel: () => openDialog('calibration', { referencePixelLength: huidig, restore }),
+    });
+  }
+
   onMount(async () => {
     // Pre-fill pixels from reference line if provided
     const refPx = props.data?.referencePixelLength;
@@ -106,6 +125,8 @@ export default function CalibrationDialog(props) {
       setPixels(Math.round(refPx * 100) / 100);
       setMethod('reference');
     }
+    // Terug van "Lijn tekenen" (#1090): de keuzes van voor het tekenen.
+    const terug = props.data?.restore;
 
     // Load existing scale from document
     const doc = getActiveDocument();
@@ -123,6 +144,13 @@ export default function CalibrationDialog(props) {
       }
     }
 
+    if (terug) {
+      setOverridePdfScale(terug.overridePdfScale === true);
+      if (terug.unit) setUnit(terug.unit);
+      if (terug.distance != null) setDistance(terug.distance);
+      setMethod('reference');
+    }
+
     // Detect PDF page size
     try {
       const calDoc = getActiveDocument();
@@ -131,10 +159,8 @@ export default function CalibrationDialog(props) {
         setUserUnit(geldigeUserUnit(page.userUnit));
         // De viewport van PDF.js rekent /UserUnit mee: de echte papiermaat.
         const vp = page.getViewport({ scale: 1 });
-        // PDF points to mm: 1 pt = 25.4/72 mm
-        const wMm = (vp.width * 25.4 / 72).toFixed(0);
-        const hMm = (vp.height * 25.4 / 72).toFixed(0);
-        setPageSizeText(`${wMm} \u00d7 ${hMm} mm`);
+        // In het gekozen eenhedenstelsel, net als in het eigenschappenpaneel (#1121).
+        setPageSizeText(formatPageSize(vp.width, vp.height, state.preferences?.scaleUnitSystem));
       }
     } catch { /* ignore */ }
   });
@@ -186,6 +212,7 @@ export default function CalibrationDialog(props) {
       : schaalUitKalibratie({ method: 'ratio', denominator: getScaleDenominator(), unit: ratioUnit(), userUnit: userUnit() });
 
     if (scaleData) {
+      if (overridePdfScale()) scaleData.overridePdfScale = true;
       const doc = getActiveDocument();
       if (doc) {
         const oldMeasureScale = doc.measureScale == null
@@ -252,6 +279,12 @@ export default function CalibrationDialog(props) {
       onClose={cancel}
       footer={footer}
     >
+      <Show when={overridePdfScale() || Object.values(getActiveDocument()?.pdfViewports || {}).some(list => list?.length)}>
+        <label class="pref-checkbox-label">
+          <input type="checkbox" checked={overridePdfScale()} onChange={e => setOverridePdfScale(e.currentTarget.checked)} />
+          {t('calibration.overridePdfScale')}
+        </label>
+      </Show>
       {/* Method tabs */}
       <div class="calibration-tabs">
         <button
@@ -277,6 +310,14 @@ export default function CalibrationDialog(props) {
         <p class="calibration-help">
           {t('calibration.referenceHelp')}
         </p>
+        {/* Een lijn op de tekening tekenen (#1090): twee klikken, Shift houdt
+            hem horizontaal of verticaal. Het venster komt daarna terug met de
+            gemeten lengte ingevuld. */}
+        <div class="calibration-row calibration-row-draw">
+          <button type="button" class="pref-btn calibration-draw" disabled={!getActiveDocument()?.pdfDoc}
+            onClick={tekenReferentielijn}>{t('calibration.drawLine')}</button>
+          <span class="calibration-hint">{t('calibration.drawLineHint')}</span>
+        </div>
         <div class="calibration-row">
           <label class="calibration-label">{t('calibration.measuredPixels')}</label>
           <input
@@ -291,26 +332,19 @@ export default function CalibrationDialog(props) {
         </div>
         <div class="calibration-row">
           <label class="calibration-label">{t('calibration.knownDistance')}</label>
-          {/* In ft/in een gewoon tekstveld: 12'-6 3/8" heeft ' en " nodig (#996). */}
-          <Show when={isImperialeLengte(unit())} fallback={
-            <input
-              type="text" inputmode="decimal" data-getal
-              class="calibration-input"
-              min="0.001"
-              step="0.01"
-              value={distance()}
-              onInput={(e) => setDistance(e.target.value)}
-            />
-          }>
-            <input
-              type="text"
-              class="calibration-input"
-              placeholder={`12'-6 3/8"`}
-              title={t('calibration.feetInchHint')}
-              value={distance()}
-              onInput={(e) => setDistance(e.target.value)}
-            />
-          </Show>
+          {/* Een lengteveld: een getal in de gekozen eenheid, of een
+              voet-inchmaat (12'-6 3/8"), ook bij een metrische eenheid
+              (#996, #1145). De hint staat erbij als de eenheid imperiaal is. */}
+          <input
+            type="text" inputmode={isImperialeLengte(unit()) ? 'text' : 'decimal'} data-getal="lengte"
+            class="calibration-input"
+            min="0.001"
+            step="0.01"
+            placeholder={isImperialeLengte(unit()) ? VOET_INCH_VOORBEELD : undefined}
+            title={isImperialeLengte(unit()) ? t('calibration.feetInchHint') : undefined}
+            value={distance()}
+            onInput={(e) => setDistance(e.target.value)}
+          />
           <select
             class="calibration-select"
             value={unit()}

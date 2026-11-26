@@ -245,7 +245,11 @@ export function createPluginApi(pluginId) {
   const registeredPalettes = [];
   const registeredPanels = [];
   const registeredSelectionListeners = []; // [{typeName, fn}]
-  const selectionChangeUnsubs = [];          // onSelectionChange registrations
+  const selectionChangeStops = new Set();  // onSelectionChange registrations
+  const selectedAnnotations = () => {
+    const doc = getActiveDocument();
+    return doc && Array.isArray(doc.selectedAnnotations) ? [...doc.selectedAnnotations] : [];
+  };
   const documentListeners = new Map();
   let viewNavigation = null;
   const navigation = () => (viewNavigation ??= createViewNavigation(viewNavigationHost()));
@@ -424,11 +428,11 @@ export function createPluginApi(pluginId) {
      * The selected annotations of the active document, in selection order:
      * one, several, or [] when nothing is selected. Unlike
      * registerSelectionListener (one annotation of one type, null on a
-     * multi-select), this covers a selection of several annotations.
+     * multi-select), this covers a selection of several annotations (#1059).
+     * The array is the caller's own; the annotations in it are the app's.
      */
     getSelectedAnnotations() {
-      const doc = getActiveDocument();
-      return doc && Array.isArray(doc.selectedAnnotations) ? [...doc.selectedAnnotations] : [];
+      return selectedAnnotations();
     },
 
     /**
@@ -439,20 +443,22 @@ export function createPluginApi(pluginId) {
      */
     onSelectionChange(fn) {
       if (typeof fn !== 'function') throw new TypeError('onSelectionChange: fn must be a function');
-      const lees = () => {
-        const doc = getActiveDocument();
-        return doc && Array.isArray(doc.selectedAnnotations) ? [...doc.selectedAnnotations] : [];
-      };
-      // The selection is updated before the event; read it once it has settled.
-      const af = onAnySelectionChange(() => queueMicrotask(() => {
-        try { fn(lees()); } catch (err) { console.error('[plugin] onSelectionChange listener threw', err); }
+      scope.eisActief('selectionChange', pluginId);
+      let active = true;
+      // The app updates the selection around the event; read it once the
+      // current turn has settled. A change still under way when the listener
+      // stops is not delivered.
+      const unsubscribe = onAnySelectionChange(() => queueMicrotask(() => {
+        if (!active) return;
+        try { fn(selectedAnnotations()); } catch (err) { console.error('[plugin] onSelectionChange listener threw', err); }
       }));
-      selectionChangeUnsubs.push(af);
-      return () => {
-        af();
-        const i = selectionChangeUnsubs.indexOf(af);
-        if (i >= 0) selectionChangeUnsubs.splice(i, 1);
+      const stop = () => {
+        active = false;
+        unsubscribe();
+        selectionChangeStops.delete(stop);
       };
+      selectionChangeStops.add(stop);
+      return stop;
     },
 
     unregisterSelectionListener(typeName, fn) {
@@ -578,9 +584,15 @@ export function createPluginApi(pluginId) {
      */
     async addPdfLinks(links) {
       const doc = getActiveDocument();
-      const [{ voegPdfLinksToe }, pm, { getCachedPdfBytes }, { recordPageStructure }] = await Promise.all([
+      const [{ voegPdfLinksToe }, pm, loader, { recordPageStructure }, wachtwoord] = await Promise.all([
         import('./pdf-links.js'), import('../pdf/page-manager.js'), import('../pdf/loader.js'), import('../core/undo-manager.js'),
+        import('../pdf/wachtwoord-pdf.js'),
       ]);
+      const { getCachedPdfBytes } = loader;
+      // Zoals elke bewerking van het document: niet in een alleen-lezen PDF/A
+      // en niet in een beveiligd document (#378).
+      if (loader.isPdfAReadOnly()) throw new Error('The document is read-only (PDF/A)');
+      if (doc && wachtwoord.heeftBeveiligdeInhoud(doc)) throw new Error('The document is protected');
       return voegPdfLinksToe(links, {
         doc, getCachedPdfBytes, getCacheKey: pm.getCacheKey, reloadFromBytes: pm.reloadFromBytes,
         recordPageStructure, rotatieVan: getPageRotation,
@@ -915,7 +927,7 @@ export function createPluginApi(pluginId) {
       registeredPalettes.forEach(id => unregisterToolPalette(id));
       registeredPanels.forEach(t => _unregisterPropertyPanel(t));
       registeredSelectionListeners.forEach(({ typeName, fn }) => _unregisterSelectionListener(typeName, fn));
-      selectionChangeUnsubs.splice(0).forEach((af) => af());
+      [...selectionChangeStops].forEach((stop) => stop());
       // Het eigenschappenpaneel en de gereedschapsgroepen per extensie
       // herstellen, niet globaal: andere extensies houden hun toestand (#550).
       if (verbergtNativePaneel) setNativePanelHidden(false);

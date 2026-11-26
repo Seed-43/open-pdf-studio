@@ -11,6 +11,7 @@ import {
 import i18next from '../../i18n/config.js';
 import { magPrinten, beschrijfBeveiliging } from '../../pdf/document-beveiliging.js';
 import { bronPad } from '../../pdf/wachtwoord-pdf.js';
+import { zichtbareWaarden } from '../../pdf/documentgegevens.js';
 
 // Show loading overlay. Met `voortgang` (0..1) een voortgangsbalk, met
 // `annuleren` (functie) een knop Annuleren (ook Esc); zonder opties alleen de
@@ -82,11 +83,13 @@ async function gatherDocProperties() {
   try {
     const metadata = await doc.pdfDoc.getMetadata();
     const info = metadata.info || {};
-    title = info.Title || '-';
-    author = info.Author || '-';
-    subject = info.Subject || '-';
-    keywords = info.Keywords || '-';
-    creator = info.Creator || '-';
+    // Met wat in het eigenschappen-paneel is ingevuld (#1017).
+    const zichtbaar = zichtbareWaarden(info, doc.documentgegevens);
+    title = zichtbaar.title || '-';
+    author = zichtbaar.author || '-';
+    subject = zichtbaar.subject || '-';
+    keywords = zichtbaar.keywords || '-';
+    creator = zichtbaar.creator || '-';
     producer = info.Producer || '-';
     pdfVersion = info.PDFFormatVersion || '-';
     created = formatPdfDate(info.CreationDate) || '-';
@@ -213,7 +216,17 @@ export function hideMergePdfsDialog() {
 // Print Dialog (Solid.js)
 // ============================================
 
-export function showPrintDialog() {
+export async function selectPrintArea() {
+  const { startRegionScreenshot } = await import('../../tools/screenshot.js');
+  const { maakUitsnede } = await import('../../pdf/print-huidige-weergave.js');
+  const { weergaveRotatie } = await import('../../pdf/weergave-ruimte.js');
+  startRegionScreenshot({ onSelect: ({ doc, pageNum, rect, pageW, pageH }) => {
+    const uitsnede = maakUitsnede(rect, { breedte: pageW, hoogte: pageH }, weergaveRotatie(doc));
+    if (uitsnede) showPrintDialog({ pageNum, uitsnede });
+  } });
+}
+
+export function showPrintDialog(selectedArea = null) {
   // De webversie heeft geen spooler. De menu-ingang staat er uit, maar Ctrl+P
   // en het snelmenu komen hier ook langs: dan de ene melding in plaats van een
   // venster met een lege printerlijst (#456).
@@ -230,7 +243,7 @@ export function showPrintDialog() {
     showMessage(i18next.t('protectedPdfNoPrint'));
     return;
   }
-  openDialog('print', { currentPage: getActiveDocument()?.currentPage || 1 });
+  openDialog('print', { selectedArea, currentPage: getActiveDocument()?.currentPage || 1 });
 }
 
 // Documentbeveiliging (#378): wachtwoorden en rechten, alleen op het bureaublad

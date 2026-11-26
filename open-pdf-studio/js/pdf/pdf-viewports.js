@@ -8,6 +8,7 @@
 // lezer over (#629).
 
 import { PDFName, PDFArray, PDFDict, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
+import { opmaakUitGetalopmaken } from '../core/maat-opmaak.js';
 
 /** Millimeters per eenheid voor de eenheden die in een `/U`-label voorkomen. */
 const MM_PER = Object.freeze({ mm: 1, cm: 10, dm: 100, m: 1000, km: 1000000, in: 25.4, ft: 304.8, yd: 914.4, mi: 1609344 });
@@ -102,6 +103,31 @@ function tekst(obj) {
   return '';
 }
 
+/**
+ * Een /X-, /D- of /A-reeks van getalopmaken als gewone objecten
+ * [{ U, C, F, D }, …] voor core/maat-opmaak.js. Een losse opmaak telt als
+ * reeks van één.
+ * @param {*} raw  PDFArray, PDFDict of iets anders
+ * @param {(v: *) => *} [opzoeken]  zet een verwijzing om (context.lookup)
+ */
+export function getalopmaakReeks(raw, opzoeken = (v) => v) {
+  const lijst = raw instanceof PDFArray ? raw.asArray() : (raw instanceof PDFDict ? [raw] : []);
+  const uit = [];
+  for (const item of lijst) {
+    const d = opzoeken(item);
+    if (!(d instanceof PDFDict)) continue;
+    const get = (k) => opzoeken(d.get(PDFName.of(k)));
+    const f = get('F');
+    uit.push({
+      U: tekst(get('U')),
+      C: getal(get('C')),
+      F: f instanceof PDFName ? f.decodeText() : undefined,
+      D: getal(get('D')),
+    });
+  }
+  return uit;
+}
+
 function rechthoek(arr) {
   if (!(arr instanceof PDFArray) || arr.size() < 4) return null;
   const v = [0, 1, 2, 3].map((i) => getal(arr.lookup(i)));
@@ -177,6 +203,21 @@ function geerfd(node, naam) {
 }
 
 /**
+ * Het punt in de PDF-gebruikersruimte dat de modelmatrix naar (0, 0) brengt.
+ * Matrix `[a b c d e f]` (pagina naar model); null als hij niet recht is
+ * (b of c niet nul, a of d niet positief) of niet geldig.
+ * @param {Array<number|null>} m
+ * @returns {{x:number, y:number} | null}
+ */
+export function modelNulpuntInPagina(m) {
+  if (!Array.isArray(m) || m.length !== 6 || !m.every((v) => Number.isFinite(v))) return null;
+  const [a, b, c, d, e, f] = m;
+  const EPS = 1e-9;
+  if (Math.abs(b) > EPS || Math.abs(c) > EPS || !(a > EPS) || !(d > EPS)) return null;
+  return { x: -e / a, y: -f / d };
+}
+
+/**
  * Viewports met een meetschaal van één pdf-lib-pagina, in app-ruimte.
  * @param {import('pdf-lib').PDFPage} pagina
  * @returns {Array<{x:number,y:number,width:number,height:number,
@@ -221,12 +262,32 @@ export function leesViewportsVanPagina(pagina) {
         ratio: tekst(measure.lookup(PDFName.of('R'))).trim(),
         name: tekst(d.lookup(PDFName.of('Name'))).trim(),
       };
+      // Getalopmaak van lengtes (/D): decimalen of voet-inch met een breuk.
+      // Een maat die op deze pagina getekend wordt, neemt hem over.
+      const opmaakD = opmaakUitGetalopmaken(getalopmaakReeks(measure.lookup(PDFName.of('D')), (v) => d.context.lookup(v) ?? v));
+      if (opmaakD && (opmaakD.fractie || opmaakD.decimalen !== undefined)) {
+        viewport.opmaak = opmaakD.fractie
+          ? { fractie: opmaakD.fractie, ...(opmaakD.inch ? { inch: true } : {}) }
+          : { decimalen: opmaakD.decimalen };
+      }
       const veelhoek = veelhoekUit(d.lookup(PDFName.of('OPS_Clip')), view, rot);
       if (veelhoek) viewport.veelhoek = veelhoek;
       // Alleen een viewport met een modelmatrix draagt een terugweg naar CAD;
       // het exportvenster biedt de oorsprong "model" alleen dan aan.
       const matrix = d.lookup(PDFName.of('OPS_ModelMatrix'));
-      if (matrix instanceof PDFArray && matrix.size() === 6) viewport.heeftModelMatrix = true;
+      if (matrix instanceof PDFArray && matrix.size() === 6) {
+        viewport.heeftModelMatrix = true;
+        // Waar het nulpunt van het model op het blad ligt (app-ruimte): het
+        // punt dat naar model (0, 0) gaat. Alleen bij een rechte matrix
+        // (geen draaiing of spiegeling), want dan is het een nulpunt.
+        const m = [];
+        for (let k = 0; k < 6; k++) m.push(getal(matrix.lookup(k)));
+        const o = modelNulpuntInPagina(m);
+        if (o) {
+          const [ax, ay] = puntNaarAppRuimte(o.x, o.y, view, rot);
+          viewport.modelNulpunt = { x: ax, y: ay };
+        }
+      }
       lijst.push(viewport);
     }
   } catch {

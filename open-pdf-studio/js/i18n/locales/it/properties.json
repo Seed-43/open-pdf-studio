@@ -9,7 +9,9 @@
     "measureTitle": "Lunghezza reale",
     "measureQuestion": "Qual è la lunghezza reale di questa distanza?",
     "measuredOnPaper": "Misurata su carta",
-    "computedScale": "Scala calcolata"
+    "computedScale": "Scala calcolata",
+    "width": "Width ({{unit}})",
+    "height": "Height ({{unit}})"
   },
   "measurements": {
     "scale": "Scala",
@@ -173,6 +175,8 @@
     "iconTag": "Etichetta"
   },
   "stylePresets": {
+    "stylePainter": "Pennello stile",
+    "stylePainterHint": "Passa sulle annotazioni per applicare lo stile copiato. Esc o il clic destro interrompe il pennello.",
     "label": "Stile di linea",
     "applyPlaceholder": "Applica stile…",
     "noPresets": "Nessuno stile salvato",
@@ -252,6 +256,7 @@
     "title": "Titolo",
     "author": "Autore",
     "subject": "Oggetto",
+    "keywords": "Parole chiave",
     "creator": "Creatore",
     "producer": "Produttore",
     "pdfVersion": "Versione PDF",
@@ -438,6 +443,7 @@
     "portfolio": "Portfolio PDF",
     "recognizeForm": "Riconosci campi modulo",
     "toolSets": "Set di strumenti",
+    "stamps": "Timbri",
     "layersSetDefault": "Imposta come predefinito",
     "layersSetDefaultTitle": "Memorizza la visibilità attuale dei livelli come stato predefinito del documento. Viene scritta nel file al prossimo salvataggio.",
     "layersDefaultPending": "Diventerà predefinito al salvataggio",
@@ -459,6 +465,9 @@
     "scaleAuto": "Scala del documento",
     "scaleTooltip": "Sovrascrivi la scala per questa annotazione (unità per punto). Lascia vuoto per usare la scala del documento o della regione.",
     "unit": "Unità",
+    "areaUnit": "Area unit",
+    "areaUnitAuto": "Follows scale",
+    "areaUnitTooltip": "Unit in which the area is shown, such as acres or hectares. Lengths and edge lengths keep the unit of the scale.",
     "precision": "Precisione (decimali)",
     "dimType": "Tipo",
     "dimTypeCustom": "Personalizzato",
@@ -480,7 +489,9 @@
     "depthNone": "Nessuna",
     "depthTooltip": "Altezza del muro, spessore del solaio, ecc., nell'unità della misura. Lunghezza × profondità dà una superficie, area × profondità un volume.",
     "surface": "Superficie",
-    "volume": "Volume"
+    "volume": "Volume",
+    "noScaleHint": "This document has no scale yet: the value is not the real size.",
+    "noScaleCalibrate": "Set scale (Calibrate)…"
   },
   "schedules": {
     "title": "Abachi",
@@ -587,7 +598,103 @@
   "wall": {
     "joinAtStart": "Unisci all'inizio",
     "joinAtEnd": "Unisci alla fine",
-    "joinHint": "Disattivato: questa estremità del muro non viene mai unita a quartabuono, collegata a T o tagliata contro un altro muro; mantiene un'estremità dritta dove è disegnata."
+    "joinHint": "Disattivato: questa estremità del muro non viene mai unita a quartabuono, collegata a T o tagliata contro un altro muro; mantiene un'estremità dritta dove è disegnata.",
+    "title": "Wall",
+    "thickness": "Thickness (mm)",
+    "material": "Material",
+    "insulationMaterial": "Insulation material",
+    "materials": {
+      "nen47-metselwerk-baksteen": "Brickwork",
+      "nen47-metselwerk-kunststeen": "Sand-lime brick",
+      "nen47-beton-prefab": "Precast concrete",
+      "nen47-beton-gewapend": "Concrete (reinforced)",
+      "isolatie": "Insulation",
+      "none": "No hatch"
+    },
+    "insulation": {
+      "steenwol": "Stone wool",
+      "glaswol": "Glass wool"
+    }
+  },
+  "betonbalk": {
+    "title": "Concrete beam",
+    "profile": "Profile (w×h)",
+    "custom": "Custom…",
+    "width": "Width (mm)",
+    "height": "Height (mm)",
+    "lineStyle": "Line style",
+    "lineSolid": "Solid",
+    "lineDashed": "Dashed (above the view plane)",
+    "showCentreline": "Show centreline",
+    "showTag": "Show tag",
+    "tagText": "Tag text"
+  },
+  "systeemraster": {
+    "title": "System",
+    "systemType": "System type",
+    "manageTypes": "Manage types…",
+    "stripWidthType": "Strip width (mm) — type",
+    "cellXType": "Cell size X (mm) — type",
+    "cellYType": "Cell size Y (mm) — type",
+    "tileWidth": "Tile width (mm)",
+    "tileHeight": "Tile height (mm)",
+    "unconfirmed": "unconfirmed",
+    "addOpening": "Add opening",
+    "edgeProfile": "Edge profile",
+    "edgeProfileType": "Edge profile — type",
+    "edgeProfileSegment": "Edge profile (this segment)",
+    "edgeFromType": "(from type: {{value}})",
+    "edge": {
+      "geen": "None",
+      "hoeklijn": "Angle trim",
+      "schaduwvoeg": "Shadow gap"
+    },
+    "gridAngle": "Grid angle (°)",
+    "centreGrid": "Centre grid",
+    "equalizeX": "Equalize X (edge pieces left = right)",
+    "equalizeY": "Equalize Y (edge pieces top = bottom)",
+    "edgeCondition": "Edge condition",
+    "edgeShowCut": "Show cut tiles",
+    "edgeEnforceMin": "Enforce minimum edge size",
+    "minEdge": "Minimum edge size (mm)",
+    "partPanel": "Part: panel ({{ix}},{{iy}})",
+    "partEdge": "Part: edge segment {{n}}",
+    "partStrip": "Part: strip #{{n}}",
+    "partOpening": "Part: opening",
+    "partLine": "Part: grid line {{direction}} #{{n}}",
+    "vertical": "vertical",
+    "horizontal": "horizontal",
+    "panelType": "Panel type",
+    "componentOption": "Component: {{name}}",
+    "otherComponent": "Other component…",
+    "size": "Size",
+    "deleteToTile": "(Delete = back to tile)",
+    "length": "Length",
+    "strip": "Strip",
+    "stripWidth": "Width: {{mm}} mm",
+    "stripFitting": "(fitting strip)",
+    "stripLength": "Length: {{mm}} mm",
+    "stripPosition": "Position: {{mm}} mm from the edge",
+    "openingSize": "Opening size (mm)",
+    "widthLetter": "W",
+    "heightLetter": "H",
+    "openingPosition": "Position (mm, from top left)",
+    "regime": "Regime",
+    "regimeSmall": "Small (plain hole)",
+    "regimeTrimmer": "Trimmer bar",
+    "regimeHeavy": "Reinforced edge line",
+    "deleteRemovesOpening": "Delete removes the opening",
+    "gridLine": "Grid line",
+    "lineDirection": "Direction: {{value}}",
+    "lineIndex": "Index: {{n}}",
+    "linePosition": "Position: {{mm}} mm from the origin",
+    "edgePieces": "Edge pieces",
+    "edgeUnconfirmed": "unconfirmed (the type is missing a size)",
+    "edgeLeft": "Left: {{value}}",
+    "edgeRight": "Right: {{value}}",
+    "edgeTop": "Top: {{value}}",
+    "edgeBottom": "Bottom: {{value}}",
+    "fullTile": "— (full tile)"
   },
   "tekeninstellingen": {
     "title": "Impostazioni di disegno",
@@ -700,6 +807,7 @@
       "height": "Altezza",
       "location": "Ubicazione",
       "locationSource": "Origine dell'ubicazione",
+      "layer": "Livello",
       "rebarMark": "Posizione",
       "rebarDiameter": "Ø",
       "rebarShape": "Forma di piegatura",
@@ -969,10 +1077,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Ripristina l'ordine delle sezioni",
     "dragHint": "Fai clic per comprimere o espandere. Trascina per spostare la sezione (o Alt+Su/Giù)."
+  },
+  "linePatterns": {
+    "fence-circle": "Recinzione (cerchio)",
+    "fence-square": "Recinzione (quadrato)",
+    "gas": "Gas",
+    "hot-water": "Acqua calda",
+    "zigzag": "Zigzag",
+    "insulation": "Isolamento",
+    "double": "Doppia",
+    "tracks": "Binari",
+    "road": "Strada"
   }
 }

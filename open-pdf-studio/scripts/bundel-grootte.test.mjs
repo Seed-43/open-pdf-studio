@@ -24,8 +24,32 @@ const DIST = path.join(app, 'dist');
 // Na #454 (tweede stap, 9-11-2026): desktop 4020 KiB, gehost 4037 KiB (gzip
 // 1300/1305 KiB; KiB = 1024 bytes, Vite meldt kB van 1000 tekens). Eerste
 // stap: 4532/4549 KiB. Het budget ligt daar net boven, voor beide bouwvormen.
-export const BUDGET_KB = 4120;
-export const BUDGET_GZIP_KB = 1340;
+// 17-11-2026: main stond op 4113 KiB (desktop); de oppervlakte-eenheid in
+// meetlabels en de eerste-start-melding brengen dat op 4122 KiB, gehost 4139.
+// 16-11-2026: desktop 4122 KiB. Erbij gekomen is interface die bij de start
+// zichtbaar is (opslaanknop met menu, draaiknoppen in de statusbalk,
+// afbreekpunten voor lintlabels, startgereedschap); de presentatieweergave
+// laadt pas bij gebruik. Sinds 9-11 is de bundel 100 KiB gegroeid: wat
+// niet bij de start nodig is, hoort in een eigen chunk.
+// 17-11-2026, rondes 13 tot en met 15 samen: desktop 4116 KiB, gehost 4133 KiB
+// (het eigen vectorpad is eruit, #1122).
+// 18-11-2026, ronde 18: desktop 4149 KiB, gehost 4166 KiB. Erbij: het
+// eenhedenstelsel, de tekststijl per gereedschap, de vertaalde wand-,
+// betonbalk- en systeemrasterteksten (Engels zit in de opstartbundel).
+// 18-11-2026, #1169: desktop 4180,2 KiB (gehost ongeveer 17 KiB meer). Erbij:
+// krommen op een polylijn en een veelhoek. Tekenen, raken, snappen en de
+// grepen hebben dat rekenwerk bij elke hertekening nodig, dus het kan niet
+// achter een dynamische import.
+// 18-11-2026, ronde 20 als geheel: gehost 4221,5 KiB (gzip 1370,6). Erbij: de
+// scherpe uitsnede in de doorlopende weergave (#1163), die in het renderpad
+// zelf zit, en het slepen op getalvelden (#1168).
+// 23-11-2026, rondes 24 en 25: desktop gzip 1378,3 KiB. Erbij: de grootte en
+// het verwijderen van telgroepen in het lint, de draaiende aanhaallijn van
+// een toelichting (zit in het tekenpad), de marges bij afdrukken en twee
+// aanroepen in de plugin-API. De rechtermuisknop en de presentatieweergave
+// laden apart, na het starten.
+export const BUDGET_KB = 4230;
+export const BUDGET_GZIP_KB = 1386;
 
 /** Het pad (relatief aan dist/) van het module-script in index.html. */
 export function entryUitIndex(html) {

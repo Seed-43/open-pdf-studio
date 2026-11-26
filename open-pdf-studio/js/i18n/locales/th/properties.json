@@ -9,7 +9,9 @@
     "measureTitle": "ความยาวจริง",
     "measureQuestion": "ระยะนี้มีความยาวจริงเท่าใด",
     "measuredOnPaper": "วัดบนกระดาษ",
-    "computedScale": "มาตราส่วนที่คำนวณได้"
+    "computedScale": "มาตราส่วนที่คำนวณได้",
+    "width": "Width ({{unit}})",
+    "height": "Height ({{unit}})"
   },
   "measurements": {
     "scale": "มาตราส่วน",
@@ -173,6 +175,8 @@
     "iconTag": "ป้าย"
   },
   "stylePresets": {
+    "stylePainter": "แปรงรูปแบบ",
+    "stylePainterHint": "เลื่อนตัวชี้เหนือคำอธิบายประกอบเพื่อใช้รูปแบบที่คัดลอก กด Esc หรือคลิกขวาเพื่อหยุด",
     "label": "รูปแบบเส้น",
     "applyPlaceholder": "ใช้รูปแบบ…",
     "noPresets": "ไม่มีรูปแบบที่บันทึกไว้",
@@ -252,6 +256,7 @@
     "title": "ชื่อ",
     "author": "ผู้เขียน",
     "subject": "หัวเรื่อง",
+    "keywords": "คำสำคัญ",
     "creator": "ผู้สร้าง",
     "producer": "ผู้ผลิต",
     "pdfVersion": "เวอร์ชัน PDF",
@@ -438,6 +443,7 @@
     "portfolio": "พอร์ตโฟลิโอ PDF",
     "recognizeForm": "รู้จำฟิลด์ฟอร์ม",
     "toolSets": "ชุดเครื่องมือ",
+    "stamps": "ตราประทับ",
     "layersSetDefault": "ตั้งเป็นค่าเริ่มต้น",
     "layersSetDefaultTitle": "เก็บการแสดงผลชั้นปัจจุบันเป็นสถานะเริ่มต้นของเอกสาร จะถูกเขียนลงไฟล์เมื่อบันทึกครั้งถัดไป",
     "layersDefaultPending": "จะเป็นค่าเริ่มต้นเมื่อบันทึก",
@@ -459,6 +465,9 @@
     "scaleAuto": "มาตราส่วนของเอกสาร",
     "scaleTooltip": "แทนที่มาตราส่วนสำหรับคำอธิบายประกอบนี้ (หน่วยต่อพอยต์) เว้นว่างไว้เพื่อใช้มาตราส่วนของเอกสาร/พื้นที่",
     "unit": "หน่วย",
+    "areaUnit": "Area unit",
+    "areaUnitAuto": "Follows scale",
+    "areaUnitTooltip": "Unit in which the area is shown, such as acres or hectares. Lengths and edge lengths keep the unit of the scale.",
     "precision": "ความแม่นยำ (ทศนิยม)",
     "dimType": "ประเภท",
     "dimTypeCustom": "กำหนดเอง",
@@ -480,7 +489,9 @@
     "depthNone": "ไม่มี",
     "depthTooltip": "ความสูงผนัง ความหนาพื้น ฯลฯ ในหน่วยของการวัด ความยาว × ความลึก ได้พื้นที่ผิว พื้นที่ × ความลึก ได้ปริมาตร",
     "surface": "พื้นที่ผิว",
-    "volume": "ปริมาตร"
+    "volume": "ปริมาตร",
+    "noScaleHint": "This document has no scale yet: the value is not the real size.",
+    "noScaleCalibrate": "Set scale (Calibrate)…"
   },
   "schedules": {
     "title": "ตารางรายการ",
@@ -587,7 +598,103 @@
   "wall": {
     "joinAtStart": "เชื่อมที่ต้น",
     "joinAtEnd": "เชื่อมที่ปลาย",
-    "joinHint": "ปิด: ปลายผนังด้านนี้จะไม่ถูกต่อมุมเฉียง ต่อเป็นรูปตัว T หรือตัดชนกับผนังอื่น และจะคงปลายตัดตรงตามที่วาดไว้"
+    "joinHint": "ปิด: ปลายผนังด้านนี้จะไม่ถูกต่อมุมเฉียง ต่อเป็นรูปตัว T หรือตัดชนกับผนังอื่น และจะคงปลายตัดตรงตามที่วาดไว้",
+    "title": "Wall",
+    "thickness": "Thickness (mm)",
+    "material": "Material",
+    "insulationMaterial": "Insulation material",
+    "materials": {
+      "nen47-metselwerk-baksteen": "Brickwork",
+      "nen47-metselwerk-kunststeen": "Sand-lime brick",
+      "nen47-beton-prefab": "Precast concrete",
+      "nen47-beton-gewapend": "Concrete (reinforced)",
+      "isolatie": "Insulation",
+      "none": "No hatch"
+    },
+    "insulation": {
+      "steenwol": "Stone wool",
+      "glaswol": "Glass wool"
+    }
+  },
+  "betonbalk": {
+    "title": "Concrete beam",
+    "profile": "Profile (w×h)",
+    "custom": "Custom…",
+    "width": "Width (mm)",
+    "height": "Height (mm)",
+    "lineStyle": "Line style",
+    "lineSolid": "Solid",
+    "lineDashed": "Dashed (above the view plane)",
+    "showCentreline": "Show centreline",
+    "showTag": "Show tag",
+    "tagText": "Tag text"
+  },
+  "systeemraster": {
+    "title": "System",
+    "systemType": "System type",
+    "manageTypes": "Manage types…",
+    "stripWidthType": "Strip width (mm) — type",
+    "cellXType": "Cell size X (mm) — type",
+    "cellYType": "Cell size Y (mm) — type",
+    "tileWidth": "Tile width (mm)",
+    "tileHeight": "Tile height (mm)",
+    "unconfirmed": "unconfirmed",
+    "addOpening": "Add opening",
+    "edgeProfile": "Edge profile",
+    "edgeProfileType": "Edge profile — type",
+    "edgeProfileSegment": "Edge profile (this segment)",
+    "edgeFromType": "(from type: {{value}})",
+    "edge": {
+      "geen": "None",
+      "hoeklijn": "Angle trim",
+      "schaduwvoeg": "Shadow gap"
+    },
+    "gridAngle": "Grid angle (°)",
+    "centreGrid": "Centre grid",
+    "equalizeX": "Equalize X (edge pieces left = right)",
+    "equalizeY": "Equalize Y (edge pieces top = bottom)",
+    "edgeCondition": "Edge condition",
+    "edgeShowCut": "Show cut tiles",
+    "edgeEnforceMin": "Enforce minimum edge size",
+    "minEdge": "Minimum edge size (mm)",
+    "partPanel": "Part: panel ({{ix}},{{iy}})",
+    "partEdge": "Part: edge segment {{n}}",
+    "partStrip": "Part: strip #{{n}}",
+    "partOpening": "Part: opening",
+    "partLine": "Part: grid line {{direction}} #{{n}}",
+    "vertical": "vertical",
+    "horizontal": "horizontal",
+    "panelType": "Panel type",
+    "componentOption": "Component: {{name}}",
+    "otherComponent": "Other component…",
+    "size": "Size",
+    "deleteToTile": "(Delete = back to tile)",
+    "length": "Length",
+    "strip": "Strip",
+    "stripWidth": "Width: {{mm}} mm",
+    "stripFitting": "(fitting strip)",
+    "stripLength": "Length: {{mm}} mm",
+    "stripPosition": "Position: {{mm}} mm from the edge",
+    "openingSize": "Opening size (mm)",
+    "widthLetter": "W",
+    "heightLetter": "H",
+    "openingPosition": "Position (mm, from top left)",
+    "regime": "Regime",
+    "regimeSmall": "Small (plain hole)",
+    "regimeTrimmer": "Trimmer bar",
+    "regimeHeavy": "Reinforced edge line",
+    "deleteRemovesOpening": "Delete removes the opening",
+    "gridLine": "Grid line",
+    "lineDirection": "Direction: {{value}}",
+    "lineIndex": "Index: {{n}}",
+    "linePosition": "Position: {{mm}} mm from the origin",
+    "edgePieces": "Edge pieces",
+    "edgeUnconfirmed": "unconfirmed (the type is missing a size)",
+    "edgeLeft": "Left: {{value}}",
+    "edgeRight": "Right: {{value}}",
+    "edgeTop": "Top: {{value}}",
+    "edgeBottom": "Bottom: {{value}}",
+    "fullTile": "— (full tile)"
   },
   "tekeninstellingen": {
     "title": "การตั้งค่าแบบ",
@@ -700,6 +807,7 @@
       "height": "ความสูง",
       "location": "ตำแหน่ง",
       "locationSource": "แหล่งที่มาของตำแหน่ง",
+      "layer": "ชั้น",
       "rebarMark": "หมายเลขเหล็ก",
       "rebarDiameter": "Ø",
       "rebarShape": "รูปแบบการดัด",
@@ -969,10 +1077,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "รั้ว (วงกลม)",
+    "fence-square": "รั้ว (สี่เหลี่ยม)",
+    "gas": "ก๊าซ",
+    "hot-water": "น้ำร้อน",
+    "zigzag": "ซิกแซก",
+    "insulation": "ฉนวน",
+    "double": "เส้นคู่",
+    "tracks": "รางรถไฟ",
+    "road": "ถนน"
   }
 }

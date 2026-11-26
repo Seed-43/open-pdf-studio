@@ -44,14 +44,17 @@ test('the current scale stays in a filtered list', () => {
   assert.deepEqual(imp.map(o => o.value), ['1:100', '1:48']);
 });
 
-test('the preference exists with default both, and every scale list follows it', () => {
+test('the preference exists with default metric, and every scale list follows it', () => {
   // Bron gelezen: CI draait Node 20, dat geen .ts importeert.
-  assert.match(bron('../core/constants.ts'), /\n\s*scaleUnitSystem: 'both',/);
+  assert.match(bron('../core/constants.ts'), /\n\s*scaleUnitSystem: 'metric',/);
   assert.match(bron('../main.js'), /stelSchaalSysteemBronIn\(\(\) => state\.preferences\?\.scaleUnitSystem\)/);
   assert.match(bron('../solid/components/dialogs/ViewportScaleDialog.jsx'), /filterScaleOptions\(/);
   assert.match(bron('../solid/components/dialogs/ScaleRegionDialog.jsx'), /scaleSelectOptions\(METRIC_REGION_SCALES, \{ current: scaleString\(\) \}\)/);
   const paneel = bron('../solid/components/properties-panel/PropertiesPanel.jsx');
   assert.match(paneel, /\{ current: annotProps\.viewportScaleRatio \|\| '1:100' \}/);
   assert.match(paneel, /\{ current: cur \}/);
-  assert.match(bron('../solid/components/preferences/AnnotationsTab.jsx'), /p\.scaleUnitSystem\[0\]/);
+  // De instelling zelf staat in één onderdeel dat beide tabbladen tonen (#1158).
+  assert.match(bron('../solid/components/preferences/UnitSystemRow.jsx'), /p\.scaleUnitSystem\[0\]/);
+  assert.match(bron('../solid/components/preferences/AnnotationsTab.jsx'), /<UnitSystemRow prefs=\{p\}/);
+  assert.match(bron('../solid/components/preferences/GeneralTab.jsx'), /<UnitSystemRow prefs=\{p\}/);
 });

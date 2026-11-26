@@ -1,4 +1,4 @@
-import { For, lazy } from 'solid-js';
+import { For, Show, createMemo, lazy } from 'solid-js';
 import { getDialogs } from '../stores/dialogStore.js';
 import MessageDialog from './dialogs/MessageDialog.jsx';
 import ConfirmDialog from './dialogs/ConfirmDialog.jsx';
@@ -10,7 +10,8 @@ import StavenreeksInlineEditor from './StavenreeksInlineEditor.jsx';
 import ParametricLabelInlineEditor from './ParametricLabelInlineEditor.jsx';
 import PdfTextEditOverlay from './PdfTextEditOverlay.jsx';
 import StickyNotePopupHost from './StickyNotePopup.jsx';
-import ParametricSymbolPicker from './dialogs/ParametricSymbolPicker.jsx';
+import { pickerOpen } from '../stores/parametricSymbolStore.js';
+const ParametricSymbolPicker = lazy(() => import('./dialogs/ParametricSymbolPicker.jsx'));
 import PrintProgressToast from './PrintProgressToast.jsx';
 
 // Dialogen die pas op verzoek openen, laden bij het eerste gebruik als eigen
@@ -45,6 +46,7 @@ const StampTemplatesDialog = lazy(() => import('./dialogs/StampTemplatesDialog.j
 const DynamicStampFieldsDialog = lazy(() => import('./dialogs/DynamicStampFieldsDialog.jsx'));
 const CalibrationDialog = lazy(() => import('./dialogs/CalibrationDialog.jsx'));
 const ScaleCheckDialog = lazy(() => import('./dialogs/ScaleCheckDialog.jsx'));
+const CoordOriginDialog = lazy(() => import('./dialogs/CoordOriginDialog.jsx'));
 const ScaleDialog = lazy(() => import('./dialogs/ScaleDialog.jsx'));
 const CropMarginsDialog = lazy(() => import('./dialogs/CropMarginsDialog.jsx'));
 const StraightenDialog = lazy(() => import('./dialogs/StraightenDialog.jsx'));
@@ -59,6 +61,7 @@ const ScreenshotDialog = lazy(() => import('./dialogs/ScreenshotDialog.jsx'));
 const FeedbackDialog = lazy(() => import('./dialogs/FeedbackDialog.jsx'));
 const AboutDialog = lazy(() => import('./dialogs/AboutDialog.jsx'));
 const WhatsNewDialog = lazy(() => import('./dialogs/WhatsNewDialog.jsx'));
+const VirusScannerDialog = lazy(() => import('./dialogs/VirusScannerDialog.jsx'));
 const ShortcutsDialog = lazy(() => import('./dialogs/ShortcutsDialog.jsx'));
 const ExtensionsDialog = lazy(() => import('./dialogs/ExtensionsDialog.jsx'));
 const HandtekeningDetailDialog = lazy(() => import('./dialogs/HandtekeningDetailDialog.jsx'));
@@ -92,6 +95,7 @@ const ScanDialog = lazy(() => import('./dialogs/ScanDialog.jsx'));
 const DocumentWorkflowsDialog = lazy(() => import('./dialogs/DocumentWorkflowsDialog.jsx'));
 const DrawingSetsDialog = lazy(() => import('./dialogs/DrawingSetsDialog.jsx'));
 const SheetLinksDialog = lazy(() => import('./dialogs/SheetLinksDialog.jsx'));
+const CentralReviewDialog = lazy(() => import('./dialogs/CentralReviewDialog.jsx'));
 const SharedReviewDialog = lazy(() => import('./dialogs/SharedReviewDialog.jsx'));
 const ApprovalRoutingDialog = lazy(() => import('./dialogs/ApprovalRoutingDialog.jsx'));
 const PortfolioDialog = lazy(() => import('./dialogs/PortfolioDialog.jsx'));
@@ -112,6 +116,7 @@ const DIALOG_MAP = {
   'drawing-sets': DrawingSetsDialog,
   'sheet-links': SheetLinksDialog,
   'shared-review': SharedReviewDialog,
+  'central-review': CentralReviewDialog,
   'approval-routing': ApprovalRoutingDialog,
   'doc-properties': DocPropertiesDialog,
   'preferences': PreferencesDialog,
@@ -145,6 +150,7 @@ const DIALOG_MAP = {
   'dynamic-stamp-fields': DynamicStampFieldsDialog,
   'calibration': CalibrationDialog,
   'scale-check': ScaleCheckDialog,
+  'coord-origin': CoordOriginDialog,
   'scale': ScaleDialog,
   'crop-margins': CropMarginsDialog,
   'straighten-page': StraightenDialog,
@@ -163,6 +169,7 @@ const DIALOG_MAP = {
   'message': MessageDialog,
   'about': AboutDialog,
   'whats-new': WhatsNewDialog,
+  'virus-scanner-notice': VirusScannerDialog,
   'shortcuts': ShortcutsDialog,
   'extensions': ExtensionsDialog,
   'confirm': ConfirmDialog,
@@ -191,6 +198,7 @@ const DIALOG_MAP = {
 };
 
 export default function DialogHost() {
+  const kiezerGebruikt = createMemo(eerder => eerder || pickerOpen(), false);
   return (
     <>
       <For each={getDialogs()}>
@@ -205,7 +213,7 @@ export default function DialogHost() {
       <ParametricLabelInlineEditor />
       <PdfTextEditOverlay />
       <StickyNotePopupHost />
-      <ParametricSymbolPicker />
+      <Show when={kiezerGebruikt()}><ParametricSymbolPicker /></Show>
       <PrintProgressToast />
     </>
   );

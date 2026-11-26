@@ -1,3 +1,5 @@
+import { lijnkleurUitAp } from './ap-lijnkleur.js';
+import { isGeometricLineStyle } from '../../annotations/geometric-line-styles.js';
 import { parseEditorDom } from '../../text/editor-dom-parse.js';
 import { PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFRef } from 'pdf-lib';
 import { pdfNum, pdfColorToHex, mapPdfFontName, inflateBytes, rcLettertype, lijnstijlUitStreep } from './pdf-helpers.js';
@@ -12,6 +14,8 @@ import { dictVingerafdruk } from '../saver/bron-vingerafdruk.js';
 import { leesPlattegrondMeta } from './plattegrond-meta.js';
 import { leesLijnSleutels } from './maatlijn-uit-bestand.js';
 import { eenheidFactor } from '../../annotations/vlak-zijden.js';
+import { getalopmaakReeks } from '../pdf-viewports.js';
+import { opmaakUitGetalopmaken, maatEenheid } from '../../core/maat-opmaak.js';
 import { blendUitPdf } from '../../annotations/blend-modes.js';
 import { leesStempelAp } from './stempel-ap.js';
 import { readDynamicStamp } from './dynamic-stamp-load.js';
@@ -463,7 +467,7 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
       const nm = leesTekstString(context, annotDict.get(PDFName.of('NM')));
       if (nm) colors.nm = nm;
       const subj = leesTekstString(context, annotDict.get(PDFName.of('Subj')));
-      if (subj) colors.subj = subj;
+      if (subj !== undefined) colors.subj = subj;
       const altTekst = leesPdfTekst(context, annotDict.get(PDFName.of('OPS_AltText')));
       if (altTekst) colors.opsAltText = altTekst;
       const zoneText = leesPdfTekst(context, annotDict.get(PDFName.of('OPS_SpatialZone')));
@@ -506,6 +510,9 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         const prec = pdfNum(context.lookup(opsPrecRaw) || opsPrecRaw);
         if (prec !== null) colors.opsPrecision = prec;
       }
+      // /OPS_DimDecimal: de maat is uitdrukkelijk decimaal (core/maat-opmaak.js).
+      const opsDecRaw = annotDict.get(PDFName.of('OPS_DimDecimal'));
+      if (opsDecRaw !== undefined && String(context.lookup(opsDecRaw) ?? opsDecRaw) === 'true') colors.opsDimDecimal = true;
 
       // Metingen (#959): een schaal van de pagina die alleen voor andere
       // programma's in /Measure staat (saver/dimension-measure.js), en de
@@ -848,6 +855,24 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         if (ar !== null) colors.opsArcRadius = ar;
       }
 
+      // Krommen van een polylijn of veelhoek (#1169, pdf/curve-pdf.js): de
+      // knopen en de stuurpunten per krom segment, als platte getallenlijsten.
+      for (const [sleutel, veld] of [['OPS_CurveNodes', 'opsCurveNodes'], ['OPS_Curves', 'opsCurves']]) {
+        const ruw = annotDict.get(PDFName.of(sleutel));
+        if (!ruw) continue;
+        const lijst = context.lookup(ruw) || ruw;
+        if (!lijst || typeof lijst.size !== 'function') continue;
+        const getallen = [];
+        let geldig = true;
+        for (let pi = 0; pi < lijst.size(); pi++) {
+          const val = lijst.get(pi);
+          const num = pdfNum(context.lookup(val) || val);
+          if (num === null) { geldig = false; break; }
+          getallen.push(num);
+        }
+        if (geldig && getallen.length) colors[veld] = getallen;
+      }
+
       // Read /OPS_Points (our custom control points for spline annotations)
       const opsPointsRaw = annotDict.get(PDFName.of('OPS_Points'));
       if (opsPointsRaw) {
@@ -894,6 +919,10 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         const nr = annotDict.get(PDFName.of('OPS_CountNumber'));
         const nv = nr !== undefined ? pdfNum(context.lookup(nr) || nr) : null;
         if (nv !== null) colors.opsCountNumber = nv;
+        // Grootte van de markering (#1235).
+        const ms = annotDict.get(PDFName.of('OPS_MarkerScale'));
+        const mv = ms !== undefined ? pdfNum(context.lookup(ms) || ms) : null;
+        if (mv !== null) colors.opsMarkerScale = mv;
         for (const [sleutel, veld] of [['OPS_CountCategory', 'opsCountCategory'],
           ['OPS_CountCategoryName', 'opsCountCategoryName'],
           ['OPS_MarkerStyle', 'opsMarkerStyle'], ['OPS_SymbolId', 'opsSymbolId']]) {
@@ -1137,17 +1166,27 @@ const result = {};
           // app staat dan in de eenheid die de lezer toont (#959). Alleen als
           // /D een zuivere omrekening is: een /D met een andere eenheid maar
           // C 1 is een slordig etiket, daar blijft /X gelden.
-          const dFactor = dFmt?.unit ? eenheidFactor(colors.measureUnit, dFmt.unit) : null;
-          if (colors.measureScale && dFactor && dFmt.unit !== colors.measureUnit
+          // Voet → inch (/D met twee opmaken, ' en "): de maat blijft in voet
+          // en wordt als voet-inch getoond, niet omgerekend naar inches
+          // (core/maat-opmaak.js). ' en " heten voortaan ft en in.
+          const dReeks = getalopmaakReeks(measureDict.get(PDFName.of('D')), (v) => context.lookup(v) ?? v);
+          const voetInchReeks = dReeks.length >= 2 && maatEenheid(dReeks[0].U) === 'ft'
+            && maatEenheid(dReeks[dReeks.length - 1].U) === 'in';
+          if (colors.measureUnit) colors.measureUnit = maatEenheid(colors.measureUnit);
+          const dFactor = dFmt?.unit && !voetInchReeks ? eenheidFactor(colors.measureUnit, maatEenheid(dFmt.unit)) : null;
+          if (colors.measureScale && dFactor && maatEenheid(dFmt.unit) !== colors.measureUnit
               && Math.abs((dFmt.scale || 1) - dFactor) <= 1e-3 * dFactor) {
             colors.measureScale *= dFactor;
-            colors.measureUnit = dFmt.unit;
+            colors.measureUnit = maatEenheid(dFmt.unit);
           }
           if (dFmt && dFmt.precision !== undefined && dFmt.precision > 1) {
             colors.measurePrecision = Math.round(Math.log10(dFmt.precision));
           } else if (xFmt && xFmt.precision !== undefined) {
             colors.measurePrecision = xFmt.precision;
           }
+          // Een breuk (/F /F): voet-inch met die kleinste breuk; /D 1 is hele inches.
+          const opmaakD = opmaakUitGetalopmaken(dReeks);
+          if (opmaakD?.fractie) colors.measureFraction = opmaakD.fractie;
           // /A = area display format — D value is also a denominator
           const aFmt = readNumberFormat(measureDict.get(PDFName.of('A')));
           if (aFmt && aFmt.unit) {
@@ -1178,6 +1217,13 @@ const result = {};
             }
           }
         }
+      }
+
+      // Standard /BS cannot encode these symbols; /AP carries portable vector
+      // geometry, this validated key restores the editable pattern in OPDS.
+      if (subtypeName === '/Line' || subtypeName === '/PolyLine') {
+        const pattern = decodePdfTextObject(context.lookup(annotDict.get(PDFName.of('OPS_LinePattern'))));
+        if (isGeometricLineStyle(pattern)) colors.borderStyle = pattern;
       }
 
       // IC and type-specific extraction only for shape/text annotations
@@ -1298,6 +1344,24 @@ const result = {};
             const w = pdfNum(border.get(2));
             if (w !== null) colors.borderWidth = w;
           }
+        }
+      }
+
+      // /RD van een rechthoek of ellips: de vorm ligt zoveel binnen /Rect,
+      // de rand daar weer binnen (pdf/vorm-rand-inzet.js).
+      if (subtypeName === '/Square' || subtypeName === '/Circle') {
+        // Zonder /BS en /Border is de rand 1 (PDF 32000-1: /Border [0 0 1]).
+        // pdf.js geeft dan 0: op het scherm een haarlijn, bij opslaan /W 0
+        // (onzichtbaar in andere lezers), en geen inzet bij /RD.
+        if (colors.borderWidth === undefined && !bwBsRaw && !annotDict.get(PDFName.of('Border'))) {
+          colors.borderWidth = 1;
+        }
+        const rdRaw = annotDict.get(PDFName.of('RD'));
+        const rdArr = rdRaw !== undefined ? (context.lookup(rdRaw) || rdRaw) : null;
+        if (rdArr && typeof rdArr.size === 'function' && rdArr.size() === 4) {
+          const rd = [];
+          for (let j = 0; j < 4; j++) rd.push(pdfNum(context.lookup(rdArr.get(j)) || rdArr.get(j)));
+          if (rd.every((v) => typeof v === 'number' && Number.isFinite(v))) colors.vormRd = rd;
         }
       }
 
@@ -1774,10 +1838,11 @@ const result = {};
 
                 // Extract stroke color from content stream (or referenced XObjects)
                 if (!colors.ic) {
-                  let rgMatch = content ? content.match(/([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+RG/) : null;
+                  // Elke vorm waarin een programma de lijnkleur schrijft (ap-lijnkleur.js).
+                  let lijnkleur = lijnkleurUitAp(content);
 
                   // If not found, follow XObject form references (e.g. /Fm0 Do)
-                  if (!rgMatch && content) {
+                  if (!lijnkleur && content) {
                     const xobjMatch = content.match(/\/(\S+)\s+Do/);
                     if (xobjMatch) {
                       try {
@@ -1790,17 +1855,14 @@ const result = {};
                         if (fmStream) {
                           const fmContent = await decodeStream(fmStream);
                           if (fmContent) {
-                            rgMatch = fmContent.match(/([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+RG/);
+                            lijnkleur = lijnkleurUitAp(fmContent);
                           }
                         }
                       } catch (e) { /* ignore XObject extraction errors */ }
                     }
                   }
 
-                  if (rgMatch) {
-                    const r = parseFloat(rgMatch[1]), g = parseFloat(rgMatch[2]), b = parseFloat(rgMatch[3]);
-                    colors.apStrokeColor = `#${Math.round(r * 255).toString(16).padStart(2, '0')}${Math.round(g * 255).toString(16).padStart(2, '0')}${Math.round(b * 255).toString(16).padStart(2, '0')}`;
-                  }
+                  if (lijnkleur) colors.apStrokeColor = lijnkleur;
                 }
               }
             }

@@ -1,6 +1,6 @@
 import { state, createDocument, getActiveDocument, findDocumentByPath, clearSelection } from '../../core/state.js';
 import { appVersion } from '../../core/app-version.js';
-import { renderPage, renderContinuous, clearPdfView } from '../../pdf/renderer.js';
+import { renderPage, renderContinuous, clearPdfView, zetWeergaveLayout } from '../../pdf/renderer.js';
 import { hideFormFieldsBar } from '../../pdf/form-layer.js';
 import { redrawAnnotations, redrawContinuous, updateQuickAccessButtons } from '../../annotations/rendering.js';
 import { updateAllStatus } from './status-bar.js';
@@ -183,6 +183,8 @@ function toonTab(index) {
     // verlaten en tekent direct de gecachte paginabitmap (pdf-viewport.js
     // setPage, weergave-per-document.js), in plaats van opnieuw passend te
     // maken en te renderen (#539).
+    // De twee paginavlakken zijn gedeeld; toon het vlak van dít document.
+    zetWeergaveLayout(newDoc);
     const firstRender = newDoc.viewMode === 'continuous'
       ? renderContinuous()
       : renderPage(newDoc.currentPage);
@@ -192,6 +194,19 @@ function toonTab(index) {
     // tab was in front (multi-file open, session restore, a tab switch
     // during the load) has not shown its stored position yet. Do that on
     // this first activation, once the page is up — same order as the loader.
+    // Page scales detected while this document was in the background
+    // (pagina-schalen-app.js): its measurements follow them now.
+    if (newDoc._metingenHerberekenen) {
+      delete newDoc._metingenHerberekenen;
+      Promise.resolve(firstRender)
+        .then(() => import('../../annotations/measurement.js'))
+        .then((m) => {
+          if (getActiveDocument() === newDoc) m.recalculateAllMeasurements();
+          else newDoc._metingenHerberekenen = true;
+        })
+        .catch((e) => console.warn('[tabs] recalculating measurements failed:', e));
+    }
+
     const readerRestorePending = hasPendingRestore(newDoc);
     if (readerRestorePending) {
       Promise.resolve(firstRender)

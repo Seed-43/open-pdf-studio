@@ -4,8 +4,10 @@ import { schaalVakOmMidden } from '../symbols/symbol-scale.js';
 import { state, getActiveDocument } from '../core/state.js';
 import { getColorPickerValue, getLineWidthValue } from '../bridge.js';
 import { createAnnotation } from '../annotations/factory.js';
+import { metLabelVooraf } from '../annotations/label-vooraf.js';
 import { snapAngle } from '../utils/helpers.js';
-import { calculateDistance, calculateArea, calculatePerimeter, formatMeasurement, snapDistanceTo10 } from '../annotations/measurement.js';
+import { calculateDistance, calculateArea, calculatePerimeter, formatMeasurement, snapDistanceTo10, vlakTekst } from '../annotations/measurement.js';
+import { oppervlakteEenheid } from '../annotations/oppervlakte-eenheid.js';
 import { getAnnotationType } from '../plugins/annotation-type-registry.js';
 import { applyDynamicScaling } from '../annotations/dynamic-scaling.js';
 import { getTemplate } from '../symbols/registry.js';
@@ -21,10 +23,12 @@ import { labelFontSizeAt } from '../annotations/drafting-rules.js';
 import { isKlikSleep, klemMaat, schermPxNaarPt, KLIK_DREMPEL_PX } from '../annotations/minimummaat.js';
 import { getEffectiveScale } from './effective-scale.js';
 import { randkleurenUitVoorkeur } from '../annotations/fill-utils.js';
+import { tekststijlUitVoorkeur } from '../core/style-prefs.js';
 import { vulDekkingUitVoorkeur } from '../annotations/vul-dekking.js';
 import { rechtopRotatie } from '../pdf/weergave-ruimte.js';
 import { rechtopVak, nieuweMaatHoekVast } from '../pdf/weergave-rotatie.js';
 import { documentHeeftSchaal } from '../annotations/schaal-op-punt.js';
+import { handmatigeSchaal } from '../annotations/eenhedenstelsel.js';
 import { veelhoekUitPunten, regelmatigeVeelhoekPunten } from '../annotations/veelhoek-punten.js';
 
 /**
@@ -361,10 +365,13 @@ export function buildAnnotationProps(tool, startX, startY, endX, endY, e) {
         text: '',
         ...randkleurenUitVoorkeur(prefs, 'textbox', 'textbox'),
         fillColor: prefs.textboxFillNone ? 'none' : prefs.textboxFillColor,
-        textColor: '#000000',
+        textColor: prefs.textboxTextColor || '#000000',
         fontSize: prefs.textboxFontSize,
         // Het lettertype uit de standaardstijl (#765); eerder altijd Arial.
         fontFamily: prefs.textboxFontFamily || 'Arial',
+        // Vet/cursief/onderstrepen/doorhalen, uitlijning en regelafstand uit
+        // de standaardstijl (#1150); eerder altijd gewoon, links en boven.
+        ...tekststijlUitVoorkeur(prefs, 'textbox'),
         lineWidth: prefs.textboxBorderWidth,
         borderStyle: prefs.textboxBorderStyle,
         opacity: (prefs.textboxOpacity || 100) / 100
@@ -394,10 +401,12 @@ export function buildAnnotationProps(tool, startX, startY, endX, endY, e) {
         text: '',
         ...randkleurenUitVoorkeur(prefs, 'callout', 'callout'),
         fillColor: prefs.calloutFillNone ? 'none' : prefs.calloutFillColor,
-        textColor: '#000000',
+        textColor: prefs.calloutTextColor || '#000000',
         fontSize: prefs.calloutFontSize,
         // Het lettertype uit de standaardstijl (#765); eerder altijd Arial.
         fontFamily: prefs.calloutFontFamily || 'Arial',
+        // Teken- en alineastijl uit de standaardstijl (#1150).
+        ...tekststijlUitVoorkeur(prefs, 'callout'),
         lineWidth: prefs.calloutBorderWidth,
         borderStyle: prefs.calloutBorderStyle,
         opacity: (prefs.calloutOpacity || 100) / 100
@@ -596,6 +605,7 @@ export function buildAnnotationProps(tool, startX, startY, endX, endY, e) {
         number: n,
         markerStyle: cat?.markerStyle || 'dot',
         symbolId: cat?.symbolId,
+        ...(cat?.markerScale && cat.markerScale !== 1 ? { markerScale: cat.markerScale } : {}),
         color: cat?.color || '#e11d48',
         strokeColor: cat?.color || '#e11d48',
         opacity: 1,
@@ -671,7 +681,7 @@ function finalizeAnnotation(tool, props) {
   const annY = props.y ?? props.startY ?? 0;
   applyDynamicScaling(props, pageNum, annX, annY);
 
-  return createAnnotation(props);
+  return createAnnotation(metLabelVooraf(props));
 }
 
 // Weergave draaien (#200): een tekstvak dat de gebruiker tekent, staat rechtop
@@ -721,14 +731,18 @@ export function createMeasureAreaAnnotation(points, holes) {
   // followed by formatMeasurement (which auto-converts mm² → m²).
   const currentPage = getActiveDocument()?.currentPage || 1;
   const area = calculateArea(points, holes, currentPage);
-  annProps.measureText = formatMeasurement(area);
+  // Weergave-eenheid van nieuwe meetvlakken (#1129): acres, hectares, ... De
+  // waarde en eenheid zelf blijven in het kwadraat van de schaal-eenheid.
+  const weergave = oppervlakteEenheid(mPrefs.measureAreaDisplayUnit);
+  if (weergave) annProps.measureAreaUnit = weergave;
+  annProps.measureText = vlakTekst(annProps, area);
   annProps.measureValue = area.value;
   annProps.measureUnit = area.unit;
   if (mPrefs.measureAreaDimPrecision != null) {
     annProps.measurePrecision = mPrefs.measureAreaDimPrecision;
   }
   applyDynamicScaling(annProps, currentPage, points[0]?.x || 0, points[0]?.y || 0);
-  return createAnnotation(annProps);
+  return createAnnotation(metLabelVooraf(annProps));
 }
 
 export function createMeasurePerimeterAnnotation(points) {
@@ -751,13 +765,17 @@ export function createMeasurePerimeterAnnotation(points) {
   // viewport uit de PDF zelf of de documentschaal uit de kalibratie, #554)
   // gaat voor de handmatige voorkeursschaal; dezelfde regel als de maatlijn.
   const hasScaleSource = documentHeeftSchaal(getActiveDocument());
-  if (!hasScaleSource && mPrefs.measurePerimDimScale && typeof mPrefs.measurePerimDimScale === 'number') {
-    perimProps.measureScale = mPrefs.measurePerimDimScale;
-    perimProps.measureUnit = mPrefs.measurePerimDimUnit || 'mm';
+  // Imperiaal telt de onaangeroerde standaard (1 per punt, mm) niet als
+  // handmatige schaal (#1158): dan de maat op papier in inches.
+  const handmatig = hasScaleSource || typeof mPrefs.measurePerimDimScale !== 'number'
+    ? null : handmatigeSchaal(mPrefs, 'measurePerim');
+  if (handmatig) {
+    perimProps.measureScale = handmatig.scale;
+    perimProps.measureUnit = handmatig.unit;
     perimProps.measurePrecision = mPrefs.measurePerimDimPrecision ?? 2;
     const pixelPerim = calculatePerimeter(points, currentPage).pixels;
-    const scaledPerim = pixelPerim * mPrefs.measurePerimDimScale;
-    const unit = mPrefs.measurePerimDimUnit || 'mm';
+    const scaledPerim = pixelPerim * handmatig.scale;
+    const unit = handmatig.unit;
     const prec = mPrefs.measurePerimDimPrecision ?? 2;
     perimProps.measureText = `${scaledPerim.toFixed(prec)} ${unit}`;
     perimProps.measureValue = scaledPerim;
@@ -769,5 +787,5 @@ export function createMeasurePerimeterAnnotation(points) {
     perimProps.measureUnit = perim.unit;
   }
   applyDynamicScaling(perimProps, currentPage, points[0]?.x || 0, points[0]?.y || 0);
-  return createAnnotation(perimProps);
+  return createAnnotation(metLabelVooraf(perimProps));
 }

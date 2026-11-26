@@ -17,6 +17,7 @@
   "dontShowAgain": "Usionyeshe tena",
   "none": "Hakuna",
   "mixed": "Mchanganyiko",
+  "dragToChange": "Drag to change",
   "export": "Hamisha nje",
   "import": "Ingiza",
   "print": "Chapisha",
@@ -159,9 +160,13 @@
   "textEditMissingGlyphs": "Maandishi hayakubadilishwa: hakuna fonti inayopatikana yenye herufi hizi, kwa hiyo haziwezi kuhifadhiwa: {{chars}}",
   "textEditMissingGlyphsLater": "Hakuna fonti inayopatikana yenye herufi hizi, kwa hiyo haziwezi kuhifadhiwa: {{chars}}. Badilisha maandishi haya; hadi hapo PDF haiwezi kuhifadhiwa.",
   "textEditMissingGlyphsSave": "PDF haikuhifadhiwa: maandishi yaliyohaririwa yana herufi ambazo hakuna fonti inayopatikana iliyo nazo: {{chars}}. Badilisha maandishi hayo na uhifadhi tena.",
+  "formFieldMissingGlyphsSave": "The PDF was not saved: form field \"{{field}}\" contains characters that its embedded font does not have: {{chars}}. Change that text and save again.",
   "failedToCreateDocument": "Imeshindwa kuunda hati: {{error}}",
   "failedToReplacePage": "Imeshindwa kubadilisha ukurasa: {{error}}",
   "failedToMergeFile": "Imeshindwa kuunganisha: {{file}}\n{{error}}",
+  "mergeFailed": "Merging failed: {{error}}",
+  "mergeDocumentProtected": "This document is protected and its content is still encrypted, so no pages can be merged into it. Save it without protection first, or open it in the desktop app.",
+  "protectedPdfNotAdded": "{{file}} is protected and could not be unlocked, so its pages were not added.",
   "invalidPageRange": "Masafa ya kurasa si sahihi. Tafadhali ingiza nambari sahihi za kurasa.",
   "appName": "Open PDF Studio",
   "noDocuments": "Hakuna PDF Iliyochaguliwa",
@@ -259,6 +264,8 @@
     "openInSplitView": "Fungua katika Mwonekano Uliogawanywa",
     "openInNewWindow": "Fungua kwenye dirisha jipya",
     "closeTab": "Funga kichupo",
+    "closeOtherTabs": "Funga vichupo vingine",
+    "closeAllTabs": "Funga vichupo vyote",
     "nextTab": "Kichupo Kinachofuata",
     "previousTab": "Kichupo Kilichotangulia",
     "newTabForDocument": "New Tab for This Document"
@@ -380,5 +387,6 @@
     "scanFailed": "The photo could not be turned into a page: {{error}}",
     "insertLink": "Insert link"
   },
-  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)"
+  "xfdfImportMerged": "Imported {{count}} annotations from XFDF ({{duplicates}} already present, {{replies}} new replies)",
+  "measureNoScale": "No scale set: this measurement is not the real size. Set the scale with Drawing > Calibrate."
 }

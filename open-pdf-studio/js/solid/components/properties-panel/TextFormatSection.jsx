@@ -1,4 +1,5 @@
 import { Show, For, createMemo, createResource } from 'solid-js';
+import { leesGetal } from '../../../core/getal-invoer.js';
 import { annotProps, sectionVis, updateAnnotProp, cycleSelectNext, panelMode, pdfTekstBronFont } from '../../stores/propertiesStore.js';
 import CollapsibleSection from './CollapsibleSection.jsx';
 import ColorPalettePicker from './ColorPalettePicker.jsx';
@@ -113,17 +114,15 @@ export default function TextFormatSection() {
           </div>
         </div>
 
-        {/* Added text (Add Text, or a new block with Edit Text): rotation in
-            degrees as shown on the page (#1026). */}
-        <Show when={panelMode() === 'textEdit' && annotProps.tekstDraaiing != null}>
+        <Show when={panelMode() === 'textEdit' && annotProps.textRotationAvailable}>
           <div class="property-group">
-            <label>{t('paragraph.rotation')}</label>
-            <PrefComboBox
-              value={() => annotProps.rotation}
-              setValue={(val) => updateAnnotProp('rotation', val)}
-              options={[0, 45, 90, 135, 180, 225, 270, 315]}
-              min={-360} max={360} fallback={0} suffix="°"
-            />
+            <label for="prop-pdf-text-rotation">{t('appearance.rotation')} (°)</label>
+            <input id="prop-pdf-text-rotation" type="text" inputmode="decimal" data-getal step="any"
+              value={annotProps.rotation}
+              onInput={(e) => {
+                const value = leesGetal(e.currentTarget.value);
+                if (Number.isFinite(value)) updateAnnotProp('rotation', value);
+              }} />
           </div>
         </Show>
 

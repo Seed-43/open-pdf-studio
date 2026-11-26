@@ -137,6 +137,7 @@
   },
   "collapse": "Inklappen",
   "mixed": "Gemengd",
+  "dragToChange": "Sleep om te wijzigen",
   "crop": "Bijsnijden",
   "noPdfLoaded": "Geen PDF geladen.",
   "saveRequiresTauri": "Opslaan vereist de Tauri-omgeving.",
@@ -236,9 +237,13 @@
   "textEditMissingGlyphs": "De tekst is niet gewijzigd: geen beschikbaar lettertype heeft deze tekens, dus ze kunnen niet worden opgeslagen: {{chars}}",
   "textEditMissingGlyphsLater": "Geen beschikbaar lettertype heeft deze tekens, dus ze kunnen niet worden opgeslagen: {{chars}}. Pas deze tekst aan; tot dan kan de PDF niet worden opgeslagen.",
   "textEditMissingGlyphsSave": "De PDF is niet opgeslagen: bewerkte tekst bevat tekens die geen beschikbaar lettertype heeft: {{chars}}. Pas die tekst aan en sla opnieuw op.",
+  "formFieldMissingGlyphsSave": "De PDF is niet opgeslagen: formulierveld \"{{field}}\" bevat tekens die het ingebedde lettertype van het veld niet heeft: {{chars}}. Pas die tekst aan en sla opnieuw op.",
   "failedToCreateDocument": "Document aanmaken mislukt: {{error}}",
   "failedToReplacePage": "Pagina vervangen mislukt: {{error}}",
   "failedToMergeFile": "Samenvoegen mislukt: {{file}}\n{{error}}",
+  "mergeFailed": "Samenvoegen mislukt: {{error}}",
+  "mergeDocumentProtected": "Dit document is beveiligd en de inhoud is nog versleuteld; er kunnen geen pagina’s aan worden toegevoegd. Sla het eerst zonder beveiliging op, of open het in de desktop-app.",
+  "protectedPdfNotAdded": "{{file}} is beveiligd en kon niet worden ontgrendeld; de pagina’s zijn niet toegevoegd.",
   "failedToInsertPagesFromFile": "Kan pagina's niet invoegen uit bestand: {{error}}",
   "previewPdfRefused": "Deze PDF is een voorbeeld uit het importvenster en kan onvolledig zijn. Hij kan niet worden ingevoegd of opgeslagen; importeer de tekening opnieuw.",
   "bcfExported": "{{count}} issue(s) geëxporteerd naar BCF",
@@ -261,6 +266,8 @@
     "openInSplitView": "Openen in gesplitste weergave",
     "openInNewWindow": "Open in nieuw venster",
     "closeTab": "Tab sluiten",
+    "closeOtherTabs": "Andere tabs sluiten",
+    "closeAllTabs": "Alle tabs sluiten",
     "nextTab": "Volgend tabblad",
     "previousTab": "Vorig tabblad",
     "newTabForDocument": "Nieuw tabblad voor dit document"
@@ -381,5 +388,6 @@
     "scanFailed": "Van de foto kon geen pagina gemaakt worden: {{error}}",
     "insertLink": "Link invoegen"
   },
-  "xfdfImportMerged": "{{count}} annotaties uit XFDF geïmporteerd ({{duplicates}} waren er al, {{replies}} nieuwe antwoorden)"
+  "xfdfImportMerged": "{{count}} annotaties uit XFDF geïmporteerd ({{duplicates}} waren er al, {{replies}} nieuwe antwoorden)",
+  "measureNoScale": "Geen schaal ingesteld: deze meting is niet de werkelijke maat. Stel de schaal in met Tekenen > Kalibreren."
 }

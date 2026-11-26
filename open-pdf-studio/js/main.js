@@ -37,6 +37,7 @@ import { state } from './core/state.js';
 import { loadPreferences, savePreferences } from './core/preferences.js';
 import { verwijderOpslag } from './core/opslag.js';
 import { initDomElements } from './ui/dom-elements.js';
+import { revealStartupWindow } from './core/startup-window.js';
 import { initPropertiesPanel } from './ui/panels/properties-panel.js';
 import { initToolPalette } from './solid/components/ToolPalette.jsx';
 import { initSymbolPalette } from './solid/stores/symbolStore.js';
@@ -58,6 +59,8 @@ import { herstelLinkerPaneel } from './ui/panels/werkruimte-toepassen.js';
 
 // Event setup
 import { setupEventListeners } from './ui/setup.js';
+import { setTool } from './tools/manager.js';
+import { normalizeStartupTool } from './core/startup-tool.js';
 
 // Reactive cursor (single source of truth for the PDF area cursor)
 import { initCursor } from './ui/cursor.js';
@@ -92,6 +95,7 @@ import './core/console-ring.js';
 import i18next from './i18n/config.js';
 import { language } from './i18n/useTranslation.js';
 import { installeerGetalVelden, herformatteerGetalVelden } from './ui/getal-veld.js';
+import { beginWaardeSleep, eindeWaardeSleep } from './core/undo-manager.js';
 import { stelNotatieBronIn } from './core/maat-notatie.js';
 import { stelVoetInchBronIn } from './core/voet-inch.js';
 import { stelSchaalSysteemBronIn } from './annotations/scale-presets.js';
@@ -231,7 +235,14 @@ async function init() {
   installeerWerkmapDialogen(window);
   // Getalvelden accepteren komma én punt; ze tonen het decimaalteken van de
   // app-taal en schakelen mee bij een taalwissel (ui/getal-veld.js).
-  installeerGetalVelden({ taal: () => language() });
+  // Op de getalvelden van het eigenschappenpaneel kan gesleept worden (#1168):
+  // de hele sleep is één ongedaan-stap, Escape zet de beginwaarde terug.
+  installeerGetalVelden({
+    taal: () => language(),
+    sleepHint: () => i18next.t('common:dragToChange'),
+    sleepBegin: () => beginWaardeSleep(),
+    sleepEinde: ({ geannuleerd }) => { eindeWaardeSleep({ annuleer: geannuleerd }).catch((e) => console.error(e)); },
+  });
   // Maten tonen hetzelfde decimaalteken (of de voorkeur measureDecimalNotation)
   // en eventueel duizendtalscheiding: "15,60 m²" in het Nederlands (#629).
   stelNotatieBronIn(() => ({
@@ -368,8 +379,7 @@ async function init() {
     .then(m => m.loadPrinters())
     .catch(() => {});
 
-  // The native window is visible from creation; frontend startup cannot keep
-  // it hidden. Now that Solid has rendered, grab canvas and container refs.
+  // Now that Solid has rendered, grab canvas and container refs.
   initDomElements();
 
   // Wire the reactive cursor — runs once, then updates the .main-view cursor
@@ -399,6 +409,10 @@ async function init() {
 
   // Setup all event listeners
   setupEventListeners();
+
+  // Apply once, after tool registration and before opening/restoring documents.
+  // Saving preferences during a session must not interrupt the active tool.
+  setTool(normalizeStartupTool(state.preferences.startupTool));
 
   // Setup session save on window close (desktop only — Android lifecycle handles this)
   if (!mobile) {
@@ -436,6 +450,10 @@ async function init() {
       console.warn('Failed to setup deep-link listener:', e);
     }
   }
+
+  // Theme, panels and event handlers are ready. Reveal before opening a PDF,
+  // which can wait for a password dialog or a slow file.
+  await revealStartupWindow({ mobile });
 
   // Check for file passed as command line argument
   const hasCommandLineFile = await checkCommandLineArgs();

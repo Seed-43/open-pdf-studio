@@ -1,3 +1,5 @@
+import { zetCalloutRotatie } from '../../annotations/callout-draaien.js';
+import { canApplyLineStyle } from '../../annotations/geometric-line-styles.js';
 import { laagKeuzeWaarde, leesLaagKeuze } from '../../annotations/laag-keuze.js';
 import { createSignal, batch } from 'solid-js';
 import { DRAFTING_RULE_TYPES, effectiveDraftingLineWidth } from '../../annotations/drafting-rules.js';
@@ -11,6 +13,7 @@ import {
   recordModify,
   recordBulkModify,
   recordMeasureScale,
+  recordDocumentInfoChange,
   beginUndoTransaction,
   endUndoTransaction,
 } from '../../core/undo-manager.js';
@@ -26,6 +29,7 @@ import { getPropertyPanel } from '../../plugins/property-panel-registry.js';
 import { fireSelectionChange } from '../../plugins/selection-listener-registry.js';
 import i18next from '../../i18n/config.js';
 import { DOC_INFO_EMPTY, formatDocPages, formatPageSizeMm, createLatestOnly } from './doc-info-format.js';
+import { BEWERKBARE_VELDEN, overlayMet, zichtbareWaarden, normaliseerWaarde } from '../../pdf/documentgegevens.js';
 import { syncDocScale } from '../../annotations/scale-bar.js';
 import { STAVENREEKS_DEFAULTS } from '../../annotations/stavenreeks.js';
 import { BETONBALK_DEFAULTS, BETONBALK_BREEDTE_RANGE, BETONBALK_HOOGTE_RANGE, BETONBALK_LIJNSTIJLEN } from '../../annotations/betonbalk.js';
@@ -43,8 +47,10 @@ import { kenSysteemTypeToe } from '../../annotations/systeem-instance-links.js';
 import {
   getSysteemTypeById, getSysteemTypenData, updateSysteemType,
 } from '../../annotations/systeem-typen-registry.js';
-import { recalculateAllMeasurements, calculateArea, calculatePerimeter, calculateDistance, formatMeasurement, formatDimensionText, getMeasureScale, herberekenVlakMaat, vlakLengteSchaal } from '../../annotations/measurement.js';
+import { recalculateAllMeasurements, calculateArea, calculatePerimeter, calculateDistance, formatMeasurement, maatlijnTekst, getMeasureScale, herberekenVlakMaat, vlakLengteSchaal } from '../../annotations/measurement.js';
+import { geldigeFractie, maatEenheid } from '../../core/maat-opmaak.js';
 import { lengteEenheid, schaalInEenheid } from '../../annotations/vlak-zijden.js';
+import { oppervlakteEenheid } from '../../annotations/oppervlakte-eenheid.js';
 import { parseDepth } from '../../annotations/measure-depth.js';
 import {
   isRuimteVlak, isRuimteTag, ruimteVanTag, tagWeergaveParams, tagWijziging,
@@ -60,8 +66,11 @@ import { heeftVulDekking, zetLijnDekking } from '../../annotations/vul-dekking.j
 import { isWisselbaarProfiel, profielTypen, wisselProfielType } from '../../symbols/profieltype.js';
 import { schaalgebiedStijl } from '../../annotations/scale-region-style.js';
 import { leesGetalBegin, leesGeheelGetal } from '../../core/getal-invoer.js';
+import { leesLengte } from '../../core/voet-inch.js';
 import { inktPaneelWaarden, inktPropWaarde } from '../../annotations/pressure-ink-panel.js';
 import { setStatusWithHistory, statusHistory } from '../../review/status-history.js';
+import { annotatieOnderwerp, onderwerpVeld } from '../../annotations/onderwerp.js';
+import { isLabelVeld, zetLabelVooraf, labelVooraf } from '../../annotations/label-vooraf.js';
 
 // Types whose single 'color' control IS their stroke colour and which render
 // via `strokeColor || color`. For these, the 'color' control must mirror onto
@@ -124,6 +133,7 @@ const [annotProps, setAnnotProps] = createStore({
   status: 'none',
   statusBy: '',
   statusAt: '',
+  statusLabel: '',
   statusHistory: [],
   color: '#000000',
   fillColor: null,
@@ -143,6 +153,7 @@ const [annotProps, setAnnotProps] = createStore({
   fontSize: 16,
   fontFamily: 'Arial',
   textFontSize: 14,
+  textRotationAvailable: false,
   fontBold: false,
   fontItalic: false,
   fontUnderline: false,
@@ -173,6 +184,8 @@ const [annotProps, setAnnotProps] = createStore({
   measureScale: 0,
   measureUnit: '',
   measurePrecision: 2,
+  measureFraction: '',
+  measureInchOnly: false,
   measureName: '',
   measureDepth: '',
   dimType: '',
@@ -181,6 +194,7 @@ const [annotProps, setAnnotProps] = createStore({
   dimShowUnit: true,
   measureShowLabel: true,
   measureShowEdgeLengths: false,
+  measureAreaUnit: '',
   isRuimte: false,
   opsRuimteNummer: '',
   ruimteOppervlakte: '',
@@ -250,16 +264,21 @@ const [sectionVis, setSectionVis] = createStore({
   rotationGroup: false,
 });
 
-// Document info store
+// Document info store. Titel t/m maker zijn bewerkbaar (#1017) en zijn ''
+// als ze leeg zijn; de overige velden tonen '-'.
 const [docInfo, setDocInfo] = createStore({
   filename: '-',
   filepath: '-',
   pages: '-',
   pageSize: '-',
-  title: '-',
-  author: '-',
-  subject: '-',
-  creator: '-',
+  // Paginamaat in punten; de weergave rekent hem om naar het gekozen stelsel (#1121).
+  pageSizePt: null,
+  title: '',
+  author: '',
+  subject: '',
+  keywords: '',
+  creator: '',
+  editable: false,
   producer: '-',
   version: '-',
   annotCount: '0',
@@ -443,7 +462,7 @@ export function storeShowProperties(annotation) {
     id: annotation.id || '',
     type: annotation.type,
     typeDisplay: getAnnotationDisplayName(annotation, getActiveDocument()?.annotations),
-    subject: annotation.subject || '',
+    subject: annotatieOnderwerp(annotation),
     author: annotation.author || state.defaultAuthor,
     created: formatDate(annotation.createdAt),
     modified: formatDate(annotation.modifiedAt),
@@ -455,6 +474,7 @@ export function storeShowProperties(annotation) {
     altText: annotation.altText || '',
     status: annotation.status || 'none',
     statusBy: annotation.statusBy || '',
+    statusLabel: annotation.statusLabel || '',
     statusAt: annotation.statusAt ? formatDate(annotation.statusAt) : '',
     statusHistory: statusHistoryProps(annotation),
     ifcCategory: annotation.ifcCategory || '',
@@ -538,6 +558,9 @@ export function storeShowProperties(annotation) {
     // kent lengte-eenheden (#536).
     measureUnit: (annotation.type === 'measureArea' ? lengteEenheid(annotation.measureUnit) : annotation.measureUnit) || '',
     measurePrecision: annotation.measurePrecision !== undefined ? annotation.measurePrecision : 2,
+    // '' = automatisch, 0 = decimaal, 1 .. 64 = breuk (core/maat-opmaak.js).
+    measureFraction: annotation.measureFraction ?? '',
+    measureInchOnly: annotation.measureInchOnly === true,
     measureName: annotation.measureName || '',
     // Diepte van de meting (#311), in de eenheid van de meting; leeg = geen.
     measureDepth: annotation.measureDepth ?? '',
@@ -550,6 +573,8 @@ export function storeShowProperties(annotation) {
     measureShowLabel: annotation.measureShowLabel !== false,
     // Zijdematen van een meetvlak: standaard uit (#536).
     measureShowEdgeLengths: annotation.measureShowEdgeLengths === true,
+    // Weergave-eenheid van de oppervlakte (#1129); leeg volgt de schaal.
+    measureAreaUnit: annotation.measureAreaUnit || '',
     // Uitloop en hulplijnen in mm op papier; leeg = automatisch (oude beeld).
     dimLineOvershootMm: annotation.dimLineOvershootMm ?? '',
     dimExtGapMm: annotation.dimExtGapMm ?? '',
@@ -754,7 +779,7 @@ export function storeShowMultiSelection(selected) {
 
   const sharedType = sharedValue(selected, a => a.type, '');
   const sharedAuthor = sharedValue(selected, a => a.author || state.defaultAuthor, '');
-  const sharedSubject = sharedValue(selected, a => a.subject || '', '');
+  const sharedSubject = sharedValue(selected, annotatieOnderwerp, '');
   const sharedStatus = sharedValue(selected, a => a.status || 'none', 'mixed');
   const sharedIfc = sharedValue(selected, a => a.ifcCategory || '', 'mixed');
   const sharedAltText = sharedValue(selected, a => a.altText || '', '');
@@ -982,9 +1007,8 @@ export function storeShowTextEditProperties(info) {
   // Override type display and hide irrelevant sections
   setAnnotProps('typeDisplay', i18next.t('pdfText', { ns: 'properties' }));
   setAnnotProps('textFontSize', Math.round(info.fontSize || 12));
-  // Toegevoegde tekst kan gedraaid worden (#1026); null = bestaande PDF-tekst.
-  setAnnotProps('tekstDraaiing', info.rotation ?? null);
-  setAnnotProps('rotation', info.rotation ?? 0);
+  setAnnotProps('textRotationAvailable', info.canRotate === true);
+  setAnnotProps('rotation', Number(info.rotation) || 0);
 
   setSectionVis({
     general: false,
@@ -1049,28 +1073,34 @@ export async function populateDocInfo() {
       if (!_docInfoRefresh.isCurrent(token)) return;
       const vp = page.getViewport({ scale: 1 });
       setDocInfo('pageSize', formatPageSizeMm(vp.width, vp.height));
+      setDocInfo('pageSizePt', [vp.width, vp.height]);
     } catch (e) {
       if (!_docInfoRefresh.isCurrent(token)) return;
       setDocInfo('pageSize', DOC_INFO_EMPTY);
+      setDocInfo('pageSizePt', null);
     }
 
     try {
       const metadata = await pdfDoc.getMetadata();
       if (!_docInfoRefresh.isCurrent(token)) return;
       const info = metadata.info || {};
-      setDocInfo('title', info.Title || '-');
-      setDocInfo('author', info.Author || '-');
-      setDocInfo('subject', info.Subject || '-');
-      setDocInfo('creator', info.Creator || '-');
+      // Wat de gebruiker invulde (doc.documentgegevens) gaat voor op het
+      // bestand: pdf.js leest na een save nog de oude bytes.
+      const zichtbaar = zichtbareWaarden(info, doc.documentgegevens);
+      for (const veld of BEWERKBARE_VELDEN) setDocInfo(veld, zichtbaar[veld]);
+      setDocInfo('editable', true);
       setDocInfo('producer', info.Producer || '-');
       setDocInfo('version', info.PDFFormatVersion || '-');
     } catch (e) { /* ignore */ }
     if (!_docInfoRefresh.isCurrent(token)) return;
   } else {
     // Document (nog) niet geladen: geen gegevens van een vorig document laten staan.
-    for (const key of ['pages', 'pageSize', 'title', 'author', 'subject', 'creator', 'producer', 'version']) {
+    setDocInfo('pageSizePt', null);
+    for (const key of ['pages', 'pageSize', 'producer', 'version']) {
       setDocInfo(key, DOC_INFO_EMPTY);
     }
+    for (const veld of BEWERKBARE_VELDEN) setDocInfo(veld, '');
+    setDocInfo('editable', false);
   }
 
   const docAnnotations = doc?.annotations || [];
@@ -1079,6 +1109,26 @@ export async function populateDocInfo() {
   const onPage = docAnnotations.filter(a => a.page === docPage).length;
   setDocInfo('annotCount', String(total));
   setDocInfo('annotPage', i18next.t('docInfo.onPageCount', { count: onPage, page: docPage, ns: 'properties' }));
+}
+
+/**
+ * Eén documentgegeven (titel, auteur, onderwerp, trefwoorden, maker) uit het
+ * paneel (#1017). Komt in de overlay van het document, maakt het gewijzigd
+ * (één undo-stap per veld) en gaat bij de volgende save het bestand in.
+ * @returns {boolean} of er iets veranderde
+ */
+export function zetDocumentgegeven(veld, waarde) {
+  const doc = getActiveDocument();
+  if (!doc?.pdfDoc || !BEWERKBARE_VELDEN.includes(veld)) return false;
+  const w = normaliseerWaarde(waarde);
+  if (docInfo[veld] === w) return false;
+  const oud = doc.documentgegevens || null;
+  const nieuw = overlayMet(oud, veld, w);
+  // Eén toewijzing: het document bewaart een kopie.
+  doc.documentgegevens = nieuw;
+  recordDocumentInfoChange(oud, nieuw);
+  setDocInfo(veld, w);
+  return true;
 }
 
 // Apply a property change to a single annotation object
@@ -1094,7 +1144,7 @@ function _stampStatusMeta(ann, value) {
 function statusHistoryProps(ann) {
   const stappen = statusHistory(ann);
   if (stappen.length < 2) return [];
-  return stappen.map(s => ({ status: s.status, by: s.by, at: s.at ? formatDate(s.at) : '' }));
+  return stappen.map(s => ({ status: s.status, label: s.label || '', by: s.by, at: s.at ? formatDate(s.at) : '' }));
 }
 
 // Uitloop van de stavenreeks-aanhaallijn: 0 is geldig (lijn stopt op de
@@ -1232,7 +1282,7 @@ function _syncSparingSub(ann) {
 function applyPropToAnnotation(ann, key, value) {
   ann.modifiedAt = new Date().toISOString();
   switch (key) {
-    case 'subject': ann.subject = value; break;
+    case 'subject': ann[onderwerpVeld(ann.type)] = value; break;
     case 'author': ann.author = value; break;
     case 'locked': ann.locked = value; break;
     case 'printable': ann.printable = value; break;
@@ -1268,7 +1318,7 @@ function applyPropToAnnotation(ann, key, value) {
     case 'inkPressure': case 'inkMinWidth': case 'inkSmoothing':
       Object.assign(ann, inktPropWaarde(key, value));
       break;
-    case 'borderStyle': ann.borderStyle = value; break;
+    case 'borderStyle': if (canApplyLineStyle(ann.type, value)) ann.borderStyle = value; break;
     case 'boxShape': ann.boxShape = value === 'rect' ? undefined : value; break;
     case 'cross': ann.cross = value === true || undefined; break;
     case 'hatchPattern': ann.hatchPattern = value; break;
@@ -1296,10 +1346,19 @@ function applyPropToAnnotation(ann, key, value) {
       }
       break;
     }
-    case 'rotation': ann.rotation = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0)); break;
+    case 'rotation': {
+      const graden = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0));
+      // Een callout draait met knie en pijl mee (#1240).
+      if (ann.type === 'callout') zetCalloutRotatie(ann, graden);
+      else ann.rotation = graden;
+      break;
+    }
     case 'measureScale': ann.measureScale = leesGetalBegin(value) || 0; recomputeMeasureText(ann); break;
     case 'measureUnit': zetMeetEenheid(ann, value); break;
-    case 'measurePrecision': ann.measurePrecision = leesGeheelGetal(value); recomputeMeasureText(ann); break;
+    case 'measureAreaUnit': zetVlakEenheid(ann, value); break;
+    case 'measurePrecision': ann.measurePrecision = leesGeheelGetal(value); if (ann.type === 'measureDistance') { ann.measureFraction = 0; delete ann.measureInchOnly; setAnnotProps('measureFraction', 0); } recomputeMeasureText(ann); break;
+    // Voet-inch met een breuk (core/maat-opmaak.js); gaat voor measurePrecision.
+    case 'measureFraction': zetMeetFractie(ann, value); setAnnotProps('measureInchOnly', ann.measureInchOnly === true); recomputeMeasureText(ann); break;
     case 'measureName':
       ann.measureName = value;
       if (isRuimteVlak(ann)) ann.opsRuimteNaam = value;
@@ -1422,9 +1481,80 @@ function zetMeetEenheid(ann, eenheid) {
   if (ann?.type === 'measureArea' && eenheid) {
     const huidig = vlakLengteSchaal(ann);
     ann.measureScale = schaalInEenheid(huidig.perPt, huidig.unit, eenheid);
+  } else if (ann?.type === 'measureDistance' && eenheid) {
+    // Lengte en maatlijn (#1091): hetzelfde als bij een meetvlak. Zonder dit
+    // rekende de maatlijn opnieuw met de documentschaal en zette de eenheid
+    // terug (ft bleef ft). Pixels hebben geen vaste maat; die blijven zoals ze zijn.
+    const huidig = lijnLengteSchaal(ann);
+    // Een maat die de documentschaal volgde, toonde zijn waarde met de opmaak
+    // van de pagina of de standaard per eenheid; de precisie van het
+    // gereedschap telde niet mee (core/maat-opmaak.js, opmaakVanMaat). Nu hij
+    // een eigen schaal krijgt, leggen we die opmaak vast, anders werd "7338"
+    // in meters ineens "7 m" (#1099 samen met #1091).
+    if (huidig && !(Number(ann.measureScale) > 0) && ann.measureFraction === undefined) {
+      const opmaak = calculateDistance(ann.startX, ann.startY, ann.endX, ann.endY, ann.page, ann).opmaak;
+      const naarVoetInch = eenheid === 'ft' || eenheid === 'in';
+      if (opmaak?.fractie && naarVoetInch) {
+        ann.measureFraction = opmaak.fractie;
+        setAnnotProps('measureFraction', opmaak.fractie);
+      } else if (opmaak && opmaak.decimalen !== undefined && !opmaak.fractie) {
+        ann.measurePrecision = opmaak.decimalen;
+      } else {
+        delete ann.measurePrecision; // de standaard van de nieuwe eenheid
+      }
+    }
+    if (huidig) ann.measureScale = schaalInEenheid(huidig.perPt, huidig.unit, eenheid);
+  }
+  // "Alleen inches" hoort bij een maat in voet; een andere eenheid begint
+  // weer zonder (voet → inch → voet geeft weer voet-inch).
+  if (ann?.type === 'measureDistance' && ann.measureInchOnly) {
+    delete ann.measureInchOnly;
+    setAnnotProps('measureInchOnly', false);
   }
   ann.measureUnit = eenheid;
   recomputeMeasureText(ann);
+}
+
+// Weergave-eenheid van de oppervlakte van een meetvlak (#1129): acres,
+// hectares, m², ft²; leeg volgt de schaal. Alleen de tekst verandert: de
+// waarde en de lengte-eenheid van het vlak blijven zoals ze zijn.
+function zetVlakEenheid(ann, value) {
+  if (ann?.type !== 'measureArea') return;
+  const eenheid = oppervlakteEenheid(value);
+  if (eenheid) ann.measureAreaUnit = eenheid;
+  else delete ann.measureAreaUnit;
+  recomputeMeasureText(ann);
+}
+
+// De lengteschaal van een maatlijn ({ perPt, unit }): de eigen schaal, anders
+// die op het midden van de lijn (documentschaal, schaalgebied, viewport).
+function lijnLengteSchaal(ann) {
+  const eigen = Number(ann?.measureScale);
+  if (eigen > 0) return { perPt: eigen, unit: ann.measureUnit || 'mm' };
+  const dist = calculateDistance(ann.startX, ann.startY, ann.endX, ann.endY, ann.page, ann);
+  if (!(dist.pixels > 0) || !(dist.value > 0) || !dist.unit) return null;
+  return { perPt: dist.value / dist.pixels, unit: dist.unit };
+}
+
+// Breuk van een maat in voet en inch (core/maat-opmaak.js): "f16" = voet-inch
+// met 1/16", "i16" = alleen inches met 1/16", een kaal getal = de breuk met de
+// huidige weergave; "auto" of "" = automatisch (de viewport van de pagina of
+// de voorkeur).
+function zetMeetFractie(ann, value) {
+  const tekst = String(value ?? '');
+  const soort = tekst[0];
+  const n = geldigeFractie(soort === 'f' || soort === 'i' ? tekst.slice(1) : tekst);
+  if (!n) {
+    delete ann.measureFraction;
+    delete ann.measureInchOnly;
+    return;
+  }
+  ann.measureFraction = n;
+  // Alleen inches is een keuze bij een maat in voet; een maat in inches
+  // toont al alleen inches en krijgt de vlag niet (die bleef anders hangen
+  // na terugschakelen naar voet).
+  if (soort === 'i' && maatEenheid(ann.measureUnit) === 'ft') ann.measureInchOnly = true;
+  else if (soort === 'f' || soort === 'i') delete ann.measureInchOnly;
 }
 
 // Diepte van een meting (#311): een positief getal, of weg.
@@ -1438,7 +1568,6 @@ function zetMeetDiepte(ann, value) {
 function recomputeMeasureText(ann) {
   if (!ann || !ann.type?.startsWith('measure')) return;
   if (ann.type === 'measureDistance' && ann.measureScale) {
-    const prec = ann.measurePrecision !== undefined ? ann.measurePrecision : 2;
     const unit = ann.measureUnit || 'mm';
     const dx = ann.endX - ann.startX;
     const dy = ann.endY - ann.startY;
@@ -1446,14 +1575,14 @@ function recomputeMeasureText(ann) {
     const scaledVal = pixelDist * ann.measureScale;
     ann.measurePixels = pixelDist;
     ann.measureValue = scaledVal;
-    // mm is the implied drawing unit on dimensions — no suffix.
-    ann.measureText = unit === 'mm' ? scaledVal.toFixed(prec) : `${scaledVal.toFixed(prec)} ${unit}`;
+    // Dezelfde opmaak als slepen en tekenen (core/maat-opmaak.js).
+    ann.measureText = maatlijnTekst(ann, { value: scaledVal, unit });
   } else if (ann.type === 'measureDistance') {
     // No per-annotation scale override (cleared or never set): fall back to
     // the document/region scale so clearing the override actually reverts
     // the shown value instead of leaving the old text.
-    const dist = calculateDistance(ann.startX, ann.startY, ann.endX, ann.endY, ann.page);
-    ann.measureText = formatDimensionText(dist);
+    const dist = calculateDistance(ann.startX, ann.startY, ann.endX, ann.endY, ann.page, ann);
+    ann.measureText = maatlijnTekst(ann, dist);
     ann.measureValue = dist.value;
     ann.measureUnit = dist.unit;
     ann.measurePixels = dist.pixels;
@@ -1537,6 +1666,7 @@ function applyAnnotProp(key, value) {
   }
 
   if (!currentAnnotation) return;
+  if (key === 'borderStyle' && !canApplyLineStyle(currentAnnotation.type, value)) return;
 
   if (currentAnnotation.id === '__tool-defaults__'
       && currentAnnotation.type === 'parametricSymbol'
@@ -1555,6 +1685,11 @@ function applyAnnotProp(key, value) {
     // Apply to synthetic for immediate panel feedback.
     applyPropToAnnotation(currentAnnotation, key, value);
     setAnnotProps(key, value);
+    // Onderwerp en meetnaam gelden voor de volgende annotaties van deze sessie.
+    if (isLabelVeld(currentAnnotation.type, key)) {
+      zetLabelVooraf(currentAnnotation.type, key, value);
+      return;
+    }
     // Persist to state.preferences so annotation-creators picks it up.
     (async () => {
       try {
@@ -1655,7 +1790,7 @@ function applyAnnotProp(key, value) {
 
   // Write to annotation object
   switch (key) {
-    case 'subject': currentAnnotation.subject = value; break;
+    case 'subject': currentAnnotation[onderwerpVeld(currentAnnotation.type)] = value; break;
     case 'author': currentAnnotation.author = value; break;
     case 'locked': currentAnnotation.locked = value; break;
     case 'printable': currentAnnotation.printable = value; break;
@@ -1666,6 +1801,7 @@ function applyAnnotProp(key, value) {
       _stampStatusMeta(currentAnnotation, value);
       setAnnotProps({
         statusBy: currentAnnotation.statusBy || '',
+        statusLabel: currentAnnotation.statusLabel || '',
         statusAt: currentAnnotation.statusAt ? formatDate(currentAnnotation.statusAt) : '',
         statusHistory: statusHistoryProps(currentAnnotation),
       });
@@ -1698,7 +1834,7 @@ function applyAnnotProp(key, value) {
       zetLijnDekking(currentAnnotation, leesGeheelGetal(value) / 100);
       break;
     case 'icon': currentAnnotation.icon = value; break;
-    case 'borderStyle': currentAnnotation.borderStyle = value; break;
+    case 'borderStyle': if (canApplyLineStyle(currentAnnotation.type, value)) currentAnnotation.borderStyle = value; break;
     case 'boxShape': currentAnnotation.boxShape = value === 'rect' ? undefined : value; break;
     case 'cross': currentAnnotation.cross = value === true || undefined; break;
     case 'hatchPattern': currentAnnotation.hatchPattern = value; break;
@@ -1727,7 +1863,13 @@ function applyAnnotProp(key, value) {
       }
       break;
     }
-    case 'rotation': currentAnnotation.rotation = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0)); break;
+    case 'rotation': {
+      const graden = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0));
+      // Een callout draait met knie en pijl mee (#1240).
+      if (currentAnnotation.type === 'callout') zetCalloutRotatie(currentAnnotation, graden);
+      else currentAnnotation.rotation = graden;
+      break;
+    }
     // Breedte/hoogte van een afbeelding: de getypte waarde staat in de
     // gekozen papiereenheid (mm, cm, in of pt, #598) en wordt paginapunten.
     // ELKE positieve waarde mag, met decimalen. Een tussenstand tijdens het
@@ -1792,7 +1934,12 @@ function applyAnnotProp(key, value) {
       zetMeetEenheid(currentAnnotation, value);
       if (currentAnnotation.type === 'measureArea') setAnnotProps('measureScale', currentAnnotation.measureScale || 0);
       break;
-    case 'measurePrecision': currentAnnotation.measurePrecision = leesGeheelGetal(value); recomputeMeasureText(currentAnnotation); break;
+    case 'measureAreaUnit':
+      zetVlakEenheid(currentAnnotation, value);
+      value = currentAnnotation.measureAreaUnit || '';
+      break;
+    case 'measurePrecision': currentAnnotation.measurePrecision = leesGeheelGetal(value); if (currentAnnotation.type === 'measureDistance') { currentAnnotation.measureFraction = 0; delete currentAnnotation.measureInchOnly; setAnnotProps('measureFraction', 0); } recomputeMeasureText(currentAnnotation); break;
+    case 'measureFraction': zetMeetFractie(currentAnnotation, value); setAnnotProps('measureInchOnly', currentAnnotation.measureInchOnly === true); recomputeMeasureText(currentAnnotation); break;
     case 'measureName':
       currentAnnotation.measureName = value;
       if (isRuimteVlak(currentAnnotation)) currentAnnotation.opsRuimteNaam = value;
@@ -1943,7 +2090,8 @@ function applyAnnotProp(key, value) {
     case 'scaleRegionHeight': {
       // Real-world size of the region itself (in its own scale + units) →
       // page-pixel bbox, top-left anchored.
-      const real = leesGetalBegin(value);
+      // Een getal in de eenheid van het gebied, of een voet-inchmaat (#1145).
+      const real = leesLengte(value, currentAnnotation.units || 'mm', { begin: true });
       if (!(real > 0)) break;
       // Elke positieve waarde mag (ook kleiner dan de schermpixel-grens bij
       // slepen: die duwt een al kleiner gebied niet omhoog); alleen technisch
@@ -2308,7 +2456,7 @@ export async function showToolDefaults(toolName, overrides = {}, shouldShow = nu
   }
 
   if (typeof shouldShow === 'function' && !shouldShow()) return false;
-  Object.assign(synthetic, overrides);
+  Object.assign(synthetic, labelVooraf(annType), overrides);
   storeShowProperties(synthetic);
   return true;
 }
