@@ -88,6 +88,8 @@ pub mod window_mgmt;
 pub mod startup_diagnostics;
 mod startup_visibility;
 mod startup_window;
+#[cfg(desktop)]
+mod hoofdvenster;
 // Vensterstand onthouden tussen sessies (#1025, #1126).
 #[cfg(desktop)]
 mod venstertoestand;
@@ -3614,6 +3616,14 @@ pub fn run(opts: StartupOpts) {
     draagbaar::pas_context_aan(&mut context);
     #[cfg(desktop)]
     startup_window::prepare(&mut context);
+    // The main window is made in `setup` (hoofdvenster.rs) so it can answer
+    // window.open() requests, not by Tauri from the config file.
+    #[cfg(desktop)]
+    for venster in &mut context.config_mut().app.windows {
+        if venster.label == "main" {
+            venster.create = false;
+        }
+    }
     if let Some(browser_args) = &headless_browser_args {
         headless::pas_context_aan(&mut context, browser_args);
     }
@@ -3634,6 +3644,10 @@ pub fn run(opts: StartupOpts) {
 
     builder
         .setup(move |app| {
+            // First: the main window, with its new-window handler.
+            #[cfg(desktop)]
+            hoofdvenster::maak(app.handle())?;
+
             // Mobiel (#596): voorkeuren, sessie en catalogi in de schrijfbare
             // app-datamap, vóór er een commando draait dat ze leest.
             #[cfg(mobile)]
