@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { readRenderDiagnostics } from '../pdf/render-diagnostics.js';
 /**
  * Plugin API
@@ -336,6 +337,7 @@ export function createPluginApi(pluginId) {
       drawingSets: true,
       sheetLinks: true,
       pdfLinks: true,
+      pageObjects: true,
       approvalRouting: true,
       ribbonTabs: true,
       structuredCommands: true,
@@ -597,6 +599,96 @@ export function createPluginApi(pluginId) {
         doc, getCachedPdfBytes, getCacheKey: pm.getCacheKey, reloadFromBytes: pm.reloadFromBytes,
         recordPageStructure, rotatieVan: getPageRotation,
       });
+    },
+
+    /**
+     * The page's vector content as objects: every painted
+     * path (with its subpaths and segments) and every text run, with ids for
+     * this revision of the document, in the same page space as
+     * readPageContent. Resolves to { revision, objects }.
+     */
+    async readPageObjects(pageNum, options = {}) {
+      const doc = getActiveDocument();
+      if (!doc?.pdfDoc) throw new Error('No document is open');
+      const [{ listPageObjects }, pm, loader] = await Promise.all([
+        import('../pdf/page-objects.js'), import('../pdf/page-manager.js'), import('../pdf/loader.js'),
+      ]);
+      const bytes = loader.getCachedPdfBytes(pm.getCacheKey());
+      if (!bytes) throw new Error('The document bytes are not available');
+      const revision = documentRevisie(doc);
+      const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      const { objects } = listPageObjects(pdf, pageNum - 1, { extraRotation: getPageRotation(pageNum) || 0, forms: options.forms !== false });
+      return { revision, objects };
+    },
+
+    /**
+     * Delete objects (or single subpaths of a path) from the page content:
+     * selection [{ id, subpaths? }] with ids from readPageObjects. Refused
+     * when the document changed since (options.revision). One undo step.
+     * Resolves to { paths, subpaths, texts, forms, revision }.
+     */
+    async removePageObjects(pageNum, selection, options = {}) {
+      const doc = getActiveDocument();
+      if (!doc?.pdfDoc) throw new Error('No document is open');
+      const [{ removePageObjects }, pm, loader, { recordPageStructure }, wachtwoord] = await Promise.all([
+        import('../pdf/page-objects.js'), import('../pdf/page-manager.js'), import('../pdf/loader.js'),
+        import('../core/undo-manager.js'), import('../pdf/wachtwoord-pdf.js'),
+      ]);
+      if (loader.isPdfAReadOnly()) throw new Error('The document is read-only (PDF/A)');
+      if (wachtwoord.heeftBeveiligdeInhoud(doc)) throw new Error('The document is protected');
+      if (options.revision != null && options.revision !== documentRevisie(doc)) {
+        const e = new Error('The document changed since the objects were read'); e.code = 'PAGE_OBJECTS_STALE'; throw e;
+      }
+      const currentBytes = loader.getCachedPdfBytes(pm.getCacheKey());
+      if (!currentBytes) throw new Error('The document bytes are not available');
+      const pdf = await PDFDocument.load(currentBytes, { ignoreEncryption: true, updateMetadata: false });
+      const stats = removePageObjects(pdf, pageNum - 1, selection, { extraRotation: getPageRotation(pageNum) || 0 });
+      if (!stats.paths && !stats.subpaths && !stats.texts && !stats.forms) return { ...stats, revision: documentRevisie(doc) };
+      const newBytes = new Uint8Array(await pdf.save());
+      const oldAnnotations = doc.annotations.map((a) => ({ ...a }));
+      const oldRotations = { ...doc.pageRotations };
+      const oldPage = doc.currentPage;
+      const pageMapping = {};
+      for (let p = 1; p <= doc.pdfDoc.numPages; p++) pageMapping[p] = p;
+      const newAnnotations = doc.annotations.map((a) => ({ ...a }));
+      const inModel = await pm.reloadFromBytes(newBytes, newAnnotations, { ...doc.pageRotations }, oldPage, { pageMapping });
+      recordPageStructure(currentBytes, oldAnnotations, oldRotations, oldPage, newBytes, inModel || newAnnotations, { ...doc.pageRotations }, oldPage);
+      return { ...stats, revision: documentRevisie(doc) };
+    },
+
+    /**
+     * Move objects on the page: moves [{ id, dx, dy }] with ids from
+     * readPageObjects and the move in annotation space (points, y down).
+     * Whole objects only. Refused when the document changed since
+     * (options.revision). One undo step. Resolves to { moved, forms, revision }.
+     */
+    async movePageObjects(pageNum, moves, options = {}) {
+      const doc = getActiveDocument();
+      if (!doc?.pdfDoc) throw new Error('No document is open');
+      const [{ movePageObjects }, pm, loader, { recordPageStructure }, wachtwoord] = await Promise.all([
+        import('../pdf/page-objects.js'), import('../pdf/page-manager.js'), import('../pdf/loader.js'),
+        import('../core/undo-manager.js'), import('../pdf/wachtwoord-pdf.js'),
+      ]);
+      if (loader.isPdfAReadOnly()) throw new Error('The document is read-only (PDF/A)');
+      if (wachtwoord.heeftBeveiligdeInhoud(doc)) throw new Error('The document is protected');
+      if (options.revision != null && options.revision !== documentRevisie(doc)) {
+        const e = new Error('The document changed since the objects were read'); e.code = 'PAGE_OBJECTS_STALE'; throw e;
+      }
+      const currentBytes = loader.getCachedPdfBytes(pm.getCacheKey());
+      if (!currentBytes) throw new Error('The document bytes are not available');
+      const pdf = await PDFDocument.load(currentBytes, { ignoreEncryption: true, updateMetadata: false });
+      const stats = movePageObjects(pdf, pageNum - 1, moves, { extraRotation: getPageRotation(pageNum) || 0 });
+      if (!stats.moved) return { ...stats, revision: documentRevisie(doc) };
+      const newBytes = new Uint8Array(await pdf.save());
+      const oldAnnotations = doc.annotations.map((a) => ({ ...a }));
+      const oldRotations = { ...doc.pageRotations };
+      const oldPage = doc.currentPage;
+      const pageMapping = {};
+      for (let p = 1; p <= doc.pdfDoc.numPages; p++) pageMapping[p] = p;
+      const newAnnotations = doc.annotations.map((a) => ({ ...a }));
+      const inModel = await pm.reloadFromBytes(newBytes, newAnnotations, { ...doc.pageRotations }, oldPage, { pageMapping });
+      recordPageStructure(currentBytes, oldAnnotations, oldRotations, oldPage, newBytes, inModel || newAnnotations, { ...doc.pageRotations }, oldPage);
+      return { ...stats, revision: documentRevisie(doc) };
     },
 
     readPageContent(pageNum, options = {}) {
