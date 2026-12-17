@@ -609,6 +609,23 @@ async function processDocumentThumbnail(docId) {
   return false;
 }
 
+// Page width in points for the annotation overlay on a thumbnail. `pageDims`
+// is only filled once a page has been viewed, so the thumbnails of unvisited
+// pages were drawn with no annotations at all ("zonder overlay"); read the
+// width from the PDF itself in that case.
+async function paginaBreedtePt(pdfDoc, pageNum, doc) {
+  const bekend = doc?.pageDims?.[pageNum]?.widthPt;
+  if (bekend) return bekend;
+  try {
+    const pagina = await pdfDoc.getPage(pageNum);
+    const extra = doc?.pageRotations?.[pageNum] || 0;
+    const vp = pagina.getViewport({ scale: 1, rotation: (((pagina.rotate || 0) + extra) % 360 + 360) % 360 });
+    return vp.width || null;
+  } catch {
+    return null;
+  }
+}
+
 // Composite plugin/Solid-store annotations on top of a rendered thumbnail
 // dataURL. Returns a new dataURL with annotations overlayed. If the page has
 // no annotations, returns the input dataURL unchanged (zero-cost early-exit).
@@ -712,7 +729,7 @@ async function renderMiniatuur(pdfDoc, pageNum, doc, doel) {
           ctx.fillRect(0, 0, w, h);
           tekenVerkleind(ctx, best.bitmap, best.bitmap.width || best.w, best.bitmap.height || best.h, w, h);
           const dataURL = naarDataURL(canvas);
-          const widthPt = doc.pageDims?.[pageNum]?.widthPt;
+          const widthPt = await paginaBreedtePt(pdfDoc, pageNum, doc);
           const overlayScale = widthPt ? w / widthPt : null;
           if (overlayScale) {
             try {
@@ -763,7 +780,8 @@ async function renderMiniatuur(pdfDoc, pageNum, doc, doel) {
               tekenVerkleind(ctx, src, rw, rh, w, h);
               releaseCanvas(src);
               const dataURL = naarDataURL(canvas);
-              const oScale = doc.pageDims?.[pageNum]?.widthPt ? w / doc.pageDims[pageNum].widthPt : null;
+              const oBreedte = await paginaBreedtePt(pdfDoc, pageNum, doc);
+              const oScale = oBreedte ? w / oBreedte : null;
               if (oScale) {
                 try {
                   const composited = await overlayAnnotationsOnDataURL(dataURL, pageNum, w, h, oScale, doc);
