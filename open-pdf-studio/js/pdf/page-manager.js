@@ -397,6 +397,10 @@ export async function reloadFromBytes(newBytes, annotations, rotations, targetPa
       const saveTarget = doc.saveTargetPath || (wasUntitled ? null : oldPath);
       doc.filePath = renderPath;
       doc._renderTemp = true;
+      // The viewport follows the new working copy of the same document: without this it takes
+      // the new path for another document and fits the page again, so the zoom and place the
+      // user was at are lost after every edit that reloads (Delete area, Edit's Delete).
+      try { (await import('./pdf-viewport.js')).wisselBestandspad(prevPath, renderPath); } catch {}
       doc.saveTargetPath = saveTarget;
       doc.isUntitled = !saveTarget; // saved docs keep Ctrl+S → original; untitled → Save-As
 
