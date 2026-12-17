@@ -338,6 +338,7 @@ export function createPluginApi(pluginId) {
       sheetLinks: true,
       pdfLinks: true,
       pageObjects: true,
+      redactionPolygons: true,
       approvalRouting: true,
       ribbonTabs: true,
       structuredCommands: true,

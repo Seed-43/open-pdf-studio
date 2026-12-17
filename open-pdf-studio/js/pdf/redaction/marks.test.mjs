@@ -50,3 +50,33 @@ test('annotation bounds and OCR words under a mark are found', () => {
   assert.equal(ocrWordTouches({ left: 300, top: 110, width: 20, height: 10 }, crop, [quad]), false);
   assert.deepEqual(fillOf('nonsense'), [0, 0, 0]);
 });
+
+// ── Outline marks (a polygon of any shape) ──────────────────────────────────
+import { convexPieces, markPolygons } from './marks.js';
+
+test('convexPieces: a triangle stays one piece, an L shape becomes convex pieces covering its area', () => {
+  assert.equal(convexPieces([[0, 0], [10, 0], [0, 10]]).length, 1);
+  const L = [[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]];
+  const stukken = convexPieces(L);
+  assert.equal(stukken.length, 4);
+  const opp = stukken.reduce((s, q) => s + Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0) / 2), 0);
+  assert.ok(Math.abs(opp - 300) < 1e-6, `area ${opp}`);
+});
+
+test('convexPieces: refuses a self-crossing outline and a flat one', () => {
+  assert.deepEqual(convexPieces([[0, 0], [10, 10], [10, 0], [0, 10]]), []);
+  assert.deepEqual(convexPieces([[0, 0], [5, 0], [10, 0]]), []);
+});
+
+test('markPolygons and marksFromAnnotations: an outline mark gives one area per piece, a rectangle one', () => {
+  const info = () => ({ rotation: 0, cropBox: { x: 0, y: 0, width: 200, height: 200 } });
+  const rect = { id: 'r', page: 1, type: 'redaction', x: 10, y: 10, width: 20, height: 20 };
+  const poly = { id: 'p', page: 1, type: 'redaction', x: 0, y: 0, width: 20, height: 20, polygon: [[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]] };
+  assert.equal(markPolygons(rect).length, 1);
+  const { marks, invalid } = marksFromAnnotations([rect, poly], info);
+  assert.equal(invalid.length, 0);
+  assert.equal(marks.filter((m) => m.id === 'r').length, 1);
+  assert.equal(marks.filter((m) => m.id === 'p').length, 4);
+  const bad = marksFromAnnotations([{ ...poly, polygon: [[0, 0], [10, 10], [10, 0], [0, 10]] }], info);
+  assert.equal(bad.invalid.length, 1);
+});
