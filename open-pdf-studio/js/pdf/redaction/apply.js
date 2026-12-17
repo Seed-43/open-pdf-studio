@@ -47,6 +47,8 @@ import { readObjects } from '../hidden-information-scan.js';
 export { RedactionError };
 /** Page-dictionary key: marks applied since the last save (re-applied by the saver). */
 export const PENDING_KEY = 'OPS_PendingRedactions';
+/** Page-dictionary key: the fill colour [r, g, b] of each recorded area, in the same order ([] when not known). */
+export const PENDING_FILLS_KEY = 'OPS_PendingRedactionFills';
 
 /**
  * Validate marks: [{pageIndex, quad:[[x,y]×4], fill:[r,g,b]|null}] in default
@@ -270,8 +272,12 @@ export async function redactDocument(pdf, marks, { overlay = true, annotations =
     if (pending) {
       const prev = get(context, page.node, PENDING_KEY);
       const all = prev instanceof PDFArray ? prev.asArray().map((q) => numbers(context, q)).filter(Boolean) : [];
-      for (const m of pageMarks) all.push(m.quad.flat());
+      const prevFills = get(context, page.node, PENDING_FILLS_KEY);
+      const fills = prevFills instanceof PDFArray ? prevFills.asArray().map((q) => numbers(context, q) || []) : [];
+      while (fills.length < all.length) fills.push([]);
+      for (const m of pageMarks) { all.push(m.quad.flat()); fills.push(m.fill ? [...m.fill] : []); }
       page.node.set(N(PENDING_KEY), context.obj(all));
+      page.node.set(N(PENDING_FILLS_KEY), context.obj(fills));
     }
     stats.pages++;
   }
@@ -293,15 +299,19 @@ export async function applyPendingRedactions(pdf, { keepRecord = false } = {}) {
   pdf.getPages().forEach((page, pageIndex) => {
     const rec = get(context, page.node, PENDING_KEY);
     if (!(rec instanceof PDFArray)) return;
-    for (const q of rec.asArray()) {
+    // The colour each area was painted with: image pixels must get it again, not black.
+    const fillRec = get(context, page.node, PENDING_FILLS_KEY);
+    const fillOf = fillRec instanceof PDFArray ? fillRec.asArray().map((q) => numbers(context, q) || []) : [];
+    rec.asArray().forEach((q, qi) => {
       const n = numbers(context, q);
       if (n && n.length >= 6 && n.length % 2 === 0) {
         const quad = [];
         for (let i = 0; i < n.length; i += 2) quad.push([n[i], n[i + 1]]);
-        marks.push({ pageIndex, quad, fill: null });
+        const f = fillOf[qi];
+        marks.push({ pageIndex, quad, fill: f && f.length === 3 && f.every((c) => c >= 0 && c <= 1) ? f : null });
       }
-    }
-    if (!keepRecord) page.node.delete(N(PENDING_KEY));
+    });
+    if (!keepRecord) { page.node.delete(N(PENDING_KEY)); page.node.delete(N(PENDING_FILLS_KEY)); }
   });
   if (!marks.length) return null;
   return redactDocument(pdf, marks, { overlay: false, annotations: false });

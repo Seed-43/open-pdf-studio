@@ -331,3 +331,29 @@ test('a shading is not painted inside the area; a clipped fill is cut but its cl
 });
 
 void PDFString;
+
+test('the recorded areas keep their fill colour: re-applying at save paints image pixels in it, not black', async () => {
+  const { mupdf } = H;
+  const W = 40, Hh = 40;
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, W, Hh], false);
+  const px = pix.getPixels();
+  for (let i = 0; i < W * Hh; i++) { px[i * 3] = 30; px[i * 3 + 1] = 180; px[i * 3 + 2] = 60; }
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([200, 200]);
+  const img = pdf.context.register(pdf.context.stream(pix.asJPEG(95), { Type: 'XObject', Subtype: 'Image', Width: W, Height: Hh, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' }));
+  page.node.set(PDFName.of('Resources'), pdf.context.obj({ XObject: pdf.context.obj({ J: img }) }));
+  page.node.set(PDFName.of('Contents'), pdf.context.register(pdf.context.stream('q 160 0 0 160 20 20 cm /J Do Q')));
+  const src = await PDFDocument.load(await pdf.save());
+  await redactDocument(src, [{ pageIndex: 0, quad: H.rectQuad(60, 60, 100, 100), fill: [1, 1, 1] }], { pending: true });
+  const fills = src.getPage(0).node.get(PDFName.of('OPS_PendingRedactionFills'));
+  assert.ok(fills instanceof PDFArray && fills.size() === 1, 'the fill is recorded with the area');
+  // The saver re-applies the record: the pixels must stay white, not turn black.
+  await applyPendingRedactions(src);
+  assert.equal(src.getPage(0).node.get(PDFName.of('OPS_PendingRedactionFills')), undefined);
+  const doc = await PDFDocument.load(await src.save());
+  const xo = doc.getPage(0).node.Resources().lookup(PDFName.of('XObject'), PDFDict);
+  const name = xo.keys().map((k) => k.decodeText()).find((n) => n.startsWith('RdIm'));
+  const dec = new mupdf.Image(xo.lookup(PDFName.of(name)).contents).toPixmap().getPixels();
+  const at = (i, j) => Array.from(dec.slice((j * W + i) * 3, (j * W + i) * 3 + 3));
+  for (const [i, j] of [[12, 22], [15, 25], [18, 28]]) assert.ok(at(i, j).every((v) => v > 230), `covered ${i},${j}: ${at(i, j)}`);
+});
