@@ -32,6 +32,7 @@ function harness() {
   const laagstandVerhuisd = [];
   const deps = {
     state: { documents: [a, b] }, getActiveDocument: () => active,
+    runBeforeSaveHooks: async () => {},
     showLoading() {}, hideLoading() {}, updateTabBar() {}, updateWindowTitle() {},
     hasPageRotations, rotationRenderCopy,
     getCachedPdfBytes: path => new TextEncoder().encode(path), setCachedPdfBytes() {}, rememberPreviousPdfBytes() {},
