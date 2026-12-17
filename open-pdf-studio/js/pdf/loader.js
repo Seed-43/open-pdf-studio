@@ -1163,6 +1163,18 @@ export function cancelAnnotationLoading(doc) {
   doc._sharedPdfLibDocPromise = null;
 }
 
+// A page's thumbnail is drawn from the annotations in the model at that moment
+// (left-panel overlay). A page whose annotations load lazily is thumbnailed
+// first without them, so e.g. a title block that is an annotation is missing
+// from the thumbnail until something else redraws it. Redraw it as soon as the
+// page's annotations are in the model.
+function thumbnailNaLaden(doc, pageNum) {
+  if (!(doc?.annotations || []).some((a) => a.page === pageNum)) return;
+  import('../ui/panels/left-panel.js').then((lp) => {
+    if (getActiveDocument() === doc) lp.invalidateThumbnail(pageNum);
+  }).catch(() => {});
+}
+
 // Mark all annotation pages as loaded (prevents background loader from overwriting after page ops)
 export function markAllAnnotationPagesLoaded(numPages, doc) {
   if (!doc) {
@@ -1305,6 +1317,7 @@ export async function ensureAnnotationsForPage(pageNum, doc) {
   // Pas nu staan de annotaties echt in het model; eerder mag de saver
   // deze pagina niet als 'geladen' behandelen (dataverlies-wachter).
   if (doc._annotationPagesReady) doc._annotationPagesReady.add(pageNum);
+  thumbnailNaLaden(doc, pageNum);
   console.log(`[PERF] ensureAnnotationsForPage(${pageNum}) DONE: ${(performance.now() - _ea0).toFixed(0)}ms`);
 }
 
@@ -1324,6 +1337,7 @@ export async function laadAnnotatiesVoorPaginas(doc, paginas) {
     doc._loadedAnnotationPages.add(pageNum);
     await loadAnnotationsForSinglePage(doc, pageNum, true);
     if (doc._annotationPagesReady) doc._annotationPagesReady.add(pageNum);
+    thumbnailNaLaden(doc, pageNum);
   }
   return doc._sharedPdfLibDoc || null;
 }
@@ -1423,6 +1437,7 @@ export async function loadExistingAnnotations(doc) {
 
       await _convertAndPushAnnotations(annotations, pageNum, viewport, stampImageMap, annotColorMap, doc);
       if (doc._annotationPagesReady) doc._annotationPagesReady.add(pageNum);
+      thumbnailNaLaden(doc, pageNum);
     }
   }
 
