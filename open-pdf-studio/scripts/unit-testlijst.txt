@@ -1093,3 +1093,4 @@ js/annotations/dynamic-stamp-lettertype.test.mjs
 js/solid/components/ribbon/ribbon-stand.test.mjs
 js/text/blok-selectie.test.mjs
 js/pdf/page-objects.test.mjs
+js/plugins/save-hooks.test.mjs
